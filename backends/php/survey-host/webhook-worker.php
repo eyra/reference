@@ -6,8 +6,18 @@ declare(strict_types=1);
 
 require __DIR__ . '/../bootstrap.php';
 
+$sweptAt = 0;
 while (true) {
-    $surveyHost->retryWebhooks();
-    $store->sweep();
+    // A failed pass (a busy or full database, say) must not end the retries
+    try {
+        $surveyHost->retryWebhooks();
+        if (time() - $sweptAt >= 60) {
+            $store->sweep();
+            $sweptAt = time();
+        }
+    } catch (Throwable $error) {
+        error_log('[survey-host] webhook worker: ' . $error->getMessage());
+        sleep(5);
+    }
     usleep(200_000);
 }

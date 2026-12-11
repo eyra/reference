@@ -20,6 +20,8 @@ final class IdentityProvider
     private const ID_TOKEN_LIFETIME = 5 * 60;
     // spec §2.3: letters, digits, '.', '_' and '-'
     private const SUB = '/\A[A-Za-z0-9._-]+\z/';
+    // RFC 7636 §4.1, §4.2: a verifier, and an S256 challenge, are 43 to 128 unreserved characters
+    private const PKCE_VALUE = '/\A[A-Za-z0-9._~-]{43,128}\z/';
 
     public function __construct(
         private readonly Config $config,
@@ -71,11 +73,17 @@ final class IdentityProvider
         }
         if (($params['response_type'] ?? null) !== 'code'
             || ($params['code_challenge_method'] ?? null) !== 'S256'
-            || !is_string($params['code_challenge'] ?? null)) {
+            || !preg_match(self::PKCE_VALUE, (string) ($params['code_challenge'] ?? ''))) {
             Http::error(400, 'Only the Authorization Code flow with PKCE (S256) is supported.');
             return;
         }
-        if (!in_array('openid', explode(' ', (string) ($params['scope'] ?? '')), true)) {
+        foreach (['scope', 'state', 'nonce'] as $name) {
+            if (isset($params[$name]) && !is_string($params[$name])) {
+                Http::error(400, "Not a valid $name.");
+                return;
+            }
+        }
+        if (!in_array('openid', explode(' ', $params['scope'] ?? ''), true)) {
             Http::error(400, 'The scope must include openid.');
             return;
         }
@@ -105,12 +113,18 @@ final class IdentityProvider
     // Signs the member in and sends them back to Next with an authorization code
     private function signIn(array $form): void
     {
-        $request = $this->store->take('authorization:' . ($form['request'] ?? ''));
+        $requestKey = 'authorization:' . ($form['request'] ?? '');
         $sub = (string) ($form['sub'] ?? '');
         $email = (string) ($form['email'] ?? '');
 
-        if ($request === null || !preg_match(self::SUB, $sub) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            Http::error(400, 'Sign-in expired, or not a valid member ID and email.');
+        if (!preg_match(self::SUB, $sub) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            Http::error(400, 'Not a valid member ID and email: go back and try again.');
+            return;
+        }
+        // Used once: of two sign-ins with one request, only one gets it
+        $request = $this->store->take($requestKey);
+        if ($request === null) {
+            Http::error(400, 'This sign-in has expired: start again from Next.');
             return;
         }
 
@@ -137,6 +151,7 @@ final class IdentityProvider
         $verifier = (string) ($form['code_verifier'] ?? '');
 
         if ($grant === null
+            || !preg_match(self::PKCE_VALUE, $verifier)
             || $grant['client_id'] !== $next['client_id']
             || ($form['redirect_uri'] ?? null) !== $grant['redirect_uri']
             || !hash_equals($grant['code_challenge'], Jwt::b64(hash('sha256', $verifier, true)))) {
@@ -157,7 +172,10 @@ final class IdentityProvider
     private function authenticateClient(array $form): ?array
     {
         $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
-        if ($authorization !== null) {
+        if ($authorization === null && isset($_SERVER['PHP_AUTH_USER'])) {
+            // Apache and some FastCGI setups hand PHP a Basic header only as these two
+            [$id, $secret] = array_map('urldecode', [$_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ?? '']);
+        } elseif ($authorization !== null) {
             $decoded = str_starts_with($authorization, 'Basic ')
                 ? base64_decode(substr($authorization, 6), true)
                 : false;

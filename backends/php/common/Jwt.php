@@ -101,10 +101,15 @@ final class Jwt
     // A PEM public key from a JWK, when the JWK fits the algorithm
     private static function publicPem(?string $alg, array $jwk): ?string
     {
+        if (($jwk['use'] ?? 'sig') !== 'sig') {
+            return null;
+        }
+
         if ($alg === 'RS256' && ($jwk['kty'] ?? null) === 'RSA' && isset($jwk['n'], $jwk['e'])) {
             $n = self::unb64($jwk['n']);
             $e = self::unb64($jwk['e']);
-            if ($n === null || $e === null) {
+            // spec §1.4: at least 2048 bits
+            if ($n === null || $e === null || strlen(ltrim($n, "\x00")) < 256) {
                 return null;
             }
             // SubjectPublicKeyInfo with the rsaEncryption OID and the key as a BIT STRING

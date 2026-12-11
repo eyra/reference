@@ -24,6 +24,9 @@ final class Config
     public static function fromEnvironment(): self
     {
         $nexts = json_decode(getenv('NEXT_ENVIRONMENTS') ?: '[]', true, 8, JSON_THROW_ON_ERROR);
+        if (!is_array($nexts) || !array_is_list($nexts)) {
+            throw new \RuntimeException('NEXT_ENVIRONMENTS: a JSON list of Next environments');
+        }
         foreach ($nexts as &$next) {
             foreach (['issuer', 'client_id', 'client_secret', 'redirect_uri'] as $field) {
                 if (!is_string($next[$field] ?? null) || $next[$field] === '') {
@@ -32,6 +35,14 @@ final class Config
             }
             $next['issuer'] = rtrim($next['issuer'], '/');
             $next['webhook_url'] ??= $next['issuer'] . '/api/alliance/results';
+        }
+        unset($next);
+        // A launch picks its Next by issuer, a token request by client ID: both must be unique
+        foreach (['issuer', 'client_id'] as $field) {
+            $values = array_column($nexts, $field);
+            if (count($values) !== count(array_unique($values))) {
+                throw new \RuntimeException("NEXT_ENVIRONMENTS: two Nexts with the same $field");
+            }
         }
 
         return new self(

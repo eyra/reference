@@ -141,18 +141,18 @@ final class SurveyHost
         }
 
         $session = $this->session($id);
-        // Answered once: of two answers at the same time, only one takes the session
-        if (!is_string($session) && $this->store->take("session:$id") === null) {
-            $session = 'ended';
-        }
         if (is_string($session)) {
             $this->sessionError($session);
             return;
         }
-
         $next = $this->config->nextByIssuer($session['issuer']);
         if ($next === null) {
             Http::error(400, 'This Next environment is no longer served here.');
+            return;
+        }
+        // Answered once: of two answers at the same time, only one takes the session
+        if ($this->store->take("session:$id") === null) {
+            $this->sessionError('ended');
             return;
         }
 

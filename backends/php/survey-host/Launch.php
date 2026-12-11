@@ -25,7 +25,8 @@ final class Launch
     private const MAX_AGE = 5 * 60;
     private const MAX_USABLE = 15 * 60;
     private const REFETCH_AFTER = 60;
-    private const WAIT_FOR_FETCH = 6.0;
+    // Longer than a fetch may take (Http::get's 5 seconds), so waiters see its outcome
+    private const WAIT_FOR_FETCH = 8.0;
 
     public function __construct(
         private readonly Config $config,
@@ -93,8 +94,9 @@ final class Launch
             return $key;
         }
 
-        if ($this->claimFetch($issuer)) {
-            $this->fetch($issuer);
+        $claimedAt = $this->claimFetch($issuer);
+        if ($claimedAt !== null) {
+            $this->fetch($issuer, $claimedAt);
         } else {
             $this->awaitFetch($issuer);
         }
@@ -116,21 +118,23 @@ final class Launch
         return null;
     }
 
-    // Atomic, so of concurrent launches only one fetches: the first to claim this minute
-    private function claimFetch(string $issuer): bool
+    // Atomic, so of concurrent launches only one fetches: the first to claim this minute.
+    // Returns the claim's time, or null when another launch claimed the fetch.
+    private function claimFetch(string $issuer): ?float
     {
         return $this->store->transaction(function () use ($issuer) {
             $claim = $this->store->fetch("next_keys_claim:$issuer");
-            if ($claim !== null && $claim['claimed_at'] > time() - self::REFETCH_AFTER) {
-                return false;
+            if ($claim !== null && $claim['claimed_at'] > microtime(true) - self::REFETCH_AFTER) {
+                return null;
             }
-            $this->store->put("next_keys_claim:$issuer", ['claimed_at' => time(), 'fetching' => true], PHP_INT_MAX);
-            return true;
+            $claimedAt = microtime(true);
+            $this->store->put("next_keys_claim:$issuer", ['claimed_at' => $claimedAt, 'fetching' => true], PHP_INT_MAX);
+            return $claimedAt;
         });
     }
 
     // A failed fetch keeps the keys and the time of the last good one
-    private function fetch(string $issuer): void
+    private function fetch(string $issuer, float $claimedAt): void
     {
         try {
             [$status, $body] = Http::get("$issuer/.well-known/jwks.json");
@@ -139,8 +143,12 @@ final class Launch
                 $this->store->put("next_keys:$issuer", ['keys' => $set['keys'], 'fetched_at' => time()], PHP_INT_MAX);
             }
         } finally {
-            $claim = $this->store->fetch("next_keys_claim:$issuer");
-            $this->store->put("next_keys_claim:$issuer", ['fetching' => false] + $claim, PHP_INT_MAX);
+            // Done, unless a newer claim took over meanwhile
+            $this->store->transaction(function () use ($issuer, $claimedAt) {
+                if (($this->store->fetch("next_keys_claim:$issuer")['claimed_at'] ?? null) === $claimedAt) {
+                    $this->store->put("next_keys_claim:$issuer", ['claimed_at' => $claimedAt, 'fetching' => false], PHP_INT_MAX);
+                }
+            });
         }
     }
 

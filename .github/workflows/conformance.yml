@@ -10,48 +10,40 @@ permissions:
 
 jobs:
   conformance:
-    name: Conformance (${{ matrix.backend }})
+    name: Conformance (php ${{ matrix.php }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        backend: [php]
+        # The oldest PHP backends/php/README.md promises, and the newest
+        php: ["8.4", "8.6"]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: conformance/package-lock.json
+          go-version-file: conformance/go.mod
+          cache-dependency-path: conformance/go.sum
       - uses: shivammathur/setup-php@v2
-        if: matrix.backend == 'php'
         with:
-          php-version: "8.6"
+          php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, openssl
           coverage: none
-      - run: npm ci
+      - run: go vet ./...
         working-directory: conformance
-      - name: Conformance tests against backends/${{ matrix.backend }}
-        run: conformance/run.sh ${{ matrix.backend }}
+      - name: Conformance tests against backends/php
+        run: conformance/run.sh php
 
   image:
-    name: Conformance (${{ matrix.backend }} image, as deployed)
+    name: Conformance (php image, as deployed)
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        backend: [php]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: conformance/package-lock.json
-      - run: npm ci
-        working-directory: conformance
-      - run: docker build -f backends/${{ matrix.backend }}/Dockerfile -t reference-${{ matrix.backend }} .
+          go-version-file: conformance/go.mod
+          cache-dependency-path: conformance/go.sum
+      - run: docker build -f backends/php/Dockerfile -t reference-php .
       - name: Conformance tests against the image
-        run: conformance/run.sh ${{ matrix.backend }}
+        run: conformance/run.sh php
         env:
-          DOCKER_IMAGE: reference-${{ matrix.backend }}
+          DOCKER_IMAGE: reference-php

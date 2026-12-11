@@ -123,7 +123,7 @@
             }
           },
           "303": {
-            "description": "Back to the registered redirect_uri with code (and state)",
+            "description": "Back to the registered redirect_uri: with code and state after a sign-in, or with error and state for a request it refuses (RFC 6749 \u00a74.1.2.1)",
             "headers": {
               "Location": {
                 "required": true,
@@ -134,9 +134,20 @@
             }
           },
           "400": {
-            "description": "Unknown client, unregistered redirect URI or no PKCE: an error page, never a redirect",
+            "description": "Unknown client or unregistered redirect URI, or another refused request: an error page, never a redirect to an unregistered URI",
             "content": {
               "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "As 303",
+            "headers": {
+              "Location": {
+                "required": true,
                 "schema": {
                   "type": "string"
                 }

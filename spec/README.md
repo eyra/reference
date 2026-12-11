@@ -46,3 +46,17 @@ When prose and JSON disagree, the prose is right and the JSON is a bug.
 ## Changing the specification
 
 A change lands here first, with its conformance tests, in one pull request; Next follows. Changes to the specification are Eyra's to version.
+
+## Where it came from
+
+This specification started as the external part of Next's "Integration contract for panels and survey hosts" (December 2026, in `eyra/mono` at `core/docs/architecture/panels/contract.md`). Sections 2 to 4 keep that contract's interface numbers; its §1, enrollment by CSV, stays in Next's documentation, with Next's own design: how Next stores members and their email addresses, imports them, and applies results.
+
+What this specification says that the contract left open, made explicit when it moved:
+
+- §1.3: a host may serve several Next environments, and keeps them apart.
+- §1.4: RSA keys of at least 2048 bits ([RFC 7518 §3.3](https://datatracker.ietf.org/doc/html/rfc7518#section-3.3)).
+- §1.5: the key-set caching rules hold in both directions; concurrent verifications share one fetch; keys rotate by publishing the new key first.
+- §2.1, §2.2: the OpenID Connect details: client authentication, single-use codes, errors, the token response, `nonce`, and ID tokens signed `ES256` or `RS256`.
+- §3.3: used launch IDs are kept also across restarts.
+- §4.3: the result is added to any query `return_url` already has.
+- §4.4: the webhook's URL, and that retries stop at the first `204`.

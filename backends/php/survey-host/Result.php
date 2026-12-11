@@ -66,9 +66,11 @@ final class Result
     /** return_url with a new result token as the query parameter result (spec §4.3). */
     public function returnUrl(array $launch, array $next, string $status, ?string $reason): string
     {
-        $url = $launch['return_url'];
+        // The query goes before any #fragment
+        [$url, $fragment] = array_pad(explode('#', $launch['return_url'], 2), 2, null);
         $separator = str_contains($url, '?') ? '&' : '?';
-        return $url . $separator . http_build_query(['result' => $this->token($launch, $next, $status, $reason)]);
+        $url .= $separator . http_build_query(['result' => $this->token($launch, $next, $status, $reason)]);
+        return $fragment === null ? $url : "$url#$fragment";
     }
 
     /** A new result token for a launch, from the claims of its launch token (spec §4.1). */

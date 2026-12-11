@@ -15,6 +15,8 @@ data="$(mktemp -d)"
 export NEXT_URL="$next_url"
 export IDENTITY_PROVIDER_ISSUER="$base/$backend/idp"
 export SURVEY_HOST_URL="$base/$backend/survey"
+# This repository's backends also get the checks of their own behaviour
+export REFERENCE_BEHAVIOUR=on
 
 export PORT="$port" PUBLIC_URL="$base" CLOSED_QUESTIONNAIRES=closed
 export NEXT_ENVIRONMENTS="[{\"issuer\":\"$next_url\",\"client_id\":\"next\",\"client_secret\":\"conformance-secret\",\"redirect_uri\":\"$next_url/auth/callback\"}]"
@@ -30,10 +32,14 @@ else
 fi
 trap "$stop; rm -rf '$data'" EXIT INT TERM
 
+ready=
 for _ in $(seq 50); do
-  curl -sf "$IDENTITY_PROVIDER_ISSUER/.well-known/openid-configuration" > /dev/null && break
+  curl -sf "$IDENTITY_PROVIDER_ISSUER/.well-known/openid-configuration" > /dev/null && ready=yes && break
   sleep 0.2
 done
+if [ -z "$ready" ]; then
+  echo "the backend didn't start:"; cat "$data/server.log"; exit 1
+fi
 
 cd "$root/conformance"
-npm test || { echo "--- server log"; cat "$data/server.log"; exit 1; }
+go test -count=1 -v ./... || { echo "--- server log"; cat "$data/server.log"; exit 1; }

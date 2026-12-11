@@ -6,8 +6,8 @@ Implemented by the **identity provider**. Next signs a member in through it; the
 
 - [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html), Authorization Code flow, with [PKCE](https://datatracker.ietf.org/doc/html/rfc7636) (`S256`).
 - Discovery at `<issuer>/.well-known/openid-configuration` ([OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html)), with at least the fields of [`schemas/openid-configuration.schema.json`](schemas/openid-configuration.schema.json).
-- One client registration per Next environment, with that environment's redirect URI. Next authenticates at the token endpoint with `client_secret_post` or `client_secret_basic`.
-- The provider never redirects to a redirect URI that isn't registered for the client: it shows an error instead.
+- One client registration per Next environment, with that environment's redirect URI. Next authenticates at the token endpoint with its client secret, by `client_secret_post` or `client_secret_basic`: the provider supports at least one and lists it in discovery's `token_endpoint_auth_methods_supported`.
+- The provider never redirects to a redirect URI that isn't registered for the client, or for a client it doesn't know: it shows an error instead. Other errors in an authorization request go back to the registered redirect URI with `error` ([RFC 6749 §4.1.2.1](https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2.1)), or to an error page.
 - An authorization code works once, for the redirect URI and PKCE challenge it was issued with.
 - The token response has the shape of [`schemas/token-response.schema.json`](schemas/token-response.schema.json). Next uses only its ID token.
 - The same flow serves web and the mobile app: Next runs it server-side.

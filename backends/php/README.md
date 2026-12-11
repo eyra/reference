@@ -33,7 +33,6 @@ NEXT_ENVIRONMENTS='[{"issuer":"http://localhost:4000","client_id":"next","client
 ## Testing it
 
 ```sh
-cd conformance && npm ci && cd ..
 conformance/run.sh php
 ```
 

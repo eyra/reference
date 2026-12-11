@@ -67,7 +67,7 @@ All times are in seconds since the Unix epoch. A verifier allows at most **30 se
 
 ## 1.5 Key sets
 
-Both sides publish their public keys as a [JWK Set](https://datatracker.ietf.org/doc/html/rfc7517) at `/.well-known/jwks.json` under their issuer: Next for its launch tokens, the survey host for its results (unless it hands its keys to Eyra, §1.3), and the identity provider at its discovery document's `jwks_uri`. Each key has a `kid`, `use` `sig` and its `alg`. The shape is [`schemas/jwks.schema.json`](schemas/jwks.schema.json).
+Both sides publish their public keys as a [JWK Set](https://datatracker.ietf.org/doc/html/rfc7517) at `/.well-known/jwks.json` under their issuer: Next for its launch tokens, the survey host for its results (unless it hands its keys to Eyra, §1.3), and the identity provider at its discovery document's `jwks_uri`. Each key has a `kid`; `use`, when present, is `sig`, and `alg`, when present, is `ES256` or `RS256`. The shape is [`schemas/jwks.schema.json`](schemas/jwks.schema.json).
 
 A verifier caches a key set it fetched, by these rules, which hold in both directions:
 
