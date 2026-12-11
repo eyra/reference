@@ -1,0 +1,110 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Survey host (spec \u00a73, \u00a74)",
+    "version": "1",
+    "description": "Shapes only; the rules are in the prose of the specification. Paths that stand for a configured or discovered URL say so."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "paths": {
+    "/launch": {
+      "get": {
+        "summary": "Launch (\u00a73.1, \u00a73.3)",
+        "parameters": [
+          {
+            "name": "launch_token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Next's launch token, claims as launch-token.schema.json"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Valid: to the host's own URL without launch_token (\u00a73.3), or straight to return_url with a result (\u00a73.4)",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "As 302",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "307": {
+            "description": "As 302",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Any check failed: the host's error page, never a redirect (\u00a73.3)",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "As 400",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "As 400",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Any URL: this path stands for the launch URL registered in Next (\u00a71.3)."
+    },
+    "/.well-known/jwks.json": {
+      "get": {
+        "summary": "The host's result keys (\u00a71.5), under its issuer, unless they are given to Eyra",
+        "responses": {
+          "200": {
+            "description": "Key set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/jwks.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

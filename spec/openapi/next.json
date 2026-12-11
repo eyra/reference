@@ -1,0 +1,74 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Next's endpoints that a survey host uses (spec \u00a71.3, \u00a74)",
+    "version": "1",
+    "description": "Shapes only; the rules are in the prose of the specification. Paths that stand for a configured or discovered URL say so."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "paths": {
+    "/.well-known/jwks.json": {
+      "get": {
+        "summary": "Next's launch keys (\u00a71.5)",
+        "responses": {
+          "200": {
+            "description": "Key set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../schemas/jwks.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/alliance/return": {
+      "get": {
+        "summary": "Return (\u00a74.3)",
+        "parameters": [
+          {
+            "name": "result",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "A result token, claims as result-token.schema.json"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the assignment"
+          }
+        }
+      },
+      "description": "Any URL: this path stands for the launch token's return_url."
+    },
+    "/api/alliance/results": {
+      "post": {
+        "summary": "Result webhook (\u00a74.4)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/jwt": {
+              "schema": {
+                "type": "string",
+                "description": "A result token, claims as result-token.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded, also when Next already had it"
+          },
+          "default": {
+            "description": "Not recorded: the host retries with a new token (\u00a74.4)"
+          }
+        }
+      }
+    }
+  }
+}

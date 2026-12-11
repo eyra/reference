@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/jwks.schema.json",
+  "title": "A published key set (spec \u00a71.5)",
+  "type": "object",
+  "required": [
+    "keys"
+  ],
+  "properties": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/key"
+      }
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "object",
+      "required": [
+        "kty",
+        "kid",
+        "use",
+        "alg"
+      ],
+      "properties": {
+        "kid": {
+          "type": "string",
+          "minLength": 1
+        },
+        "use": {
+          "const": "sig"
+        },
+        "alg": {
+          "enum": [
+            "ES256",
+            "RS256"
+          ]
+        }
+      },
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "d"
+            ]
+          },
+          {
+            "required": [
+              "p"
+            ]
+          },
+          {
+            "required": [
+              "q"
+            ]
+          }
+        ]
+      },
+      "$comment": "Public keys only: no private parameters.",
+      "oneOf": [
+        {
+          "properties": {
+            "kty": {
+              "const": "RSA"
+            },
+            "alg": {
+              "const": "RS256"
+            },
+            "n": {
+              "type": "string"
+            },
+            "e": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "n",
+            "e"
+          ]
+        },
+        {
+          "properties": {
+            "kty": {
+              "const": "EC"
+            },
+            "alg": {
+              "const": "ES256"
+            },
+            "crv": {
+              "const": "P-256"
+            },
+            "x": {
+              "type": "string"
+            },
+            "y": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "crv",
+            "x",
+            "y"
+          ]
+        }
+      ]
+    }
+  }
+}

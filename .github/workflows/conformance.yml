@@ -1,0 +1,57 @@
+name: Conformance
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    name: Conformance (${{ matrix.backend }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [php]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: conformance/package-lock.json
+      - uses: shivammathur/setup-php@v2
+        if: matrix.backend == 'php'
+        with:
+          php-version: "8.6"
+          extensions: pdo_sqlite, openssl
+          coverage: none
+      - run: npm ci
+        working-directory: conformance
+      - name: Conformance tests against backends/${{ matrix.backend }}
+        run: conformance/run.sh ${{ matrix.backend }}
+
+  image:
+    name: Conformance (${{ matrix.backend }} image, as deployed)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [php]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: conformance/package-lock.json
+      - run: npm ci
+        working-directory: conformance
+      - run: docker build -f backends/${{ matrix.backend }}/Dockerfile -t reference-${{ matrix.backend }} .
+      - name: Conformance tests against the image
+        run: conformance/run.sh ${{ matrix.backend }}
+        env:
+          DOCKER_IMAGE: reference-${{ matrix.backend }}
