@@ -1,27 +1,38 @@
 <?php
-// The identity provider (spec §2), as a test sign-in: an OpenID Connect provider with
-// discovery, the Authorization Code flow with PKCE (S256) and one client per Next
-// environment. Instead of a password, the member types the sub and email the ID token
-// carries; email_verified is always true. See README.md beside it.
+// The identity provider (spec §2): an OpenID Connect provider built from two maintained
+// libraries, league/oauth2-server (OAuth 2.0: the Authorization Code flow, PKCE, client
+// authentication, codes) and steverhoades/oauth2-openid-connect-server (the ID token on top).
+// This file adds what a provider decides for itself: its clients and redirect URIs, its
+// discovery document and key set, and its sign-in page. As a test sign-in, the member types
+// the sub and email the ID token carries. See README.md beside it.
 
 declare(strict_types=1);
 
 namespace Reference\IdentityProvider;
 
+use DateInterval;
+use League\OAuth2\Server\AuthorizationServer;
+use League\OAuth2\Server\CryptKey;
+use League\OAuth2\Server\Exception\OAuthServerException;
+use League\OAuth2\Server\Grant\AuthCodeGrant;
+use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7Server\ServerRequestCreator;
+use Psr\Http\Message\ResponseInterface;
 use Reference\Common\Http;
-use Reference\Common\Jwt;
+use Reference\Common\Keys;
 use Reference\Common\Store;
 use Reference\Config;
 
 final class IdentityProvider
 {
-    private const CODE_LIFETIME = 60;
     private const REQUEST_LIFETIME = 10 * 60;
-    private const ID_TOKEN_LIFETIME = 5 * 60;
     // spec §2.3: letters, digits, '.', '_' and '-'
     private const SUB = '/\A[A-Za-z0-9._-]+\z/';
-    // RFC 7636 §4.1, §4.2: a verifier, and an S256 challenge, are 43 to 128 unreserved characters
-    private const PKCE_VALUE = '/\A[A-Za-z0-9._~-]{43,128}\z/';
+
+    private readonly Psr17Factory $psr17;
+    private readonly Members $members;
+    private readonly AuthCodes $authCodes;
 
     public function __construct(
         private readonly Config $config,
@@ -29,6 +40,9 @@ final class IdentityProvider
         private readonly string $issuer, // this provider's base URL, e.g. https://…/php/idp
         private readonly string $basePath, // its path, e.g. /php/idp
     ) {
+        $this->psr17 = new Psr17Factory();
+        $this->members = new Members($store);
+        $this->authCodes = new AuthCodes($store);
     }
 
     public function handle(string $method, string $path): void
@@ -36,11 +50,31 @@ final class IdentityProvider
         match ([$method, $path]) {
             ['GET', '/.well-known/openid-configuration'] => $this->configuration(),
             ['GET', '/.well-known/jwks.json'] => Http::json(200, ['keys' => [$this->key()['public_jwk']]]),
-            ['GET', '/authorize'] => $this->authorize($_GET),
+            ['GET', '/authorize'] => $this->authorize(),
             ['POST', '/authorize'] => $this->signIn($_POST),
-            ['POST', '/token'] => $this->token($_POST),
+            ['POST', '/token'] => $this->token(),
             default => Http::error(404, 'Not found'),
         };
+    }
+
+    // The authorization server, with the Authorization Code grant: codes live 60 seconds,
+    // ID tokens (and the access tokens Next ignores) 5 minutes
+    private function server(): AuthorizationServer
+    {
+        $key = $this->key();
+        $server = new AuthorizationServer(
+            new Clients($this->config),
+            new AccessTokens(),
+            new Scopes(),
+            new CryptKey($key['private_pem'], null, false),
+            $this->encryptionKey(),
+            new IdTokenResponse($this->members, $key['public_jwk']['kid'], $this->issuer, $this->authCodes),
+        );
+        $server->enableGrantType(
+            new AuthCodeGrant($this->authCodes, new RefreshTokens(), new DateInterval('PT60S')),
+            new DateInterval('PT5M'),
+        );
+        return $server;
     }
 
     // spec §2.1: discovery
@@ -57,44 +91,44 @@ final class IdentityProvider
             'code_challenge_methods_supported' => ['S256'],
             'token_endpoint_auth_methods_supported' => ['client_secret_post', 'client_secret_basic'],
             'scopes_supported' => ['openid', 'email'],
-            'claims_supported' => ['sub', 'email', 'email_verified'],
+            'claims_supported' => ['sub', 'email', 'email_verified', 'nonce'],
         ]);
     }
 
     // The sign-in page, for an authorization request from Next
-    private function authorize(array $params): void
+    private function authorize(): void
     {
+        $params = $_GET;
         $next = $this->config->nextByClientId($params['client_id'] ?? null);
 
-        // Never redirect to an unregistered client or redirect URI (spec §2.1)
+        // Never redirect to an unregistered client or redirect URI, and accept only that exact
+        // URI: league would also accept another port on a loopback address (spec §2.1)
         if ($next === null || ($params['redirect_uri'] ?? null) !== $next['redirect_uri']) {
             Http::error(400, 'Unknown client or redirect URI.');
             return;
         }
-        if (($params['response_type'] ?? null) !== 'code'
-            || ($params['code_challenge_method'] ?? null) !== 'S256'
-            || !preg_match(self::PKCE_VALUE, (string) ($params['code_challenge'] ?? ''))) {
-            Http::error(400, 'Only the Authorization Code flow with PKCE (S256) is supported.');
+        // PKCE is required, with S256 (spec §2.1); league accepts a request without it from a
+        // confidential client such as Next, and plain
+        if (($params['code_challenge_method'] ?? null) !== 'S256' || !isset($params['code_challenge'])) {
+            Http::error(400, 'The Authorization Code flow needs PKCE with S256.');
             return;
         }
-        foreach (['scope', 'state', 'nonce'] as $name) {
-            if (isset($params[$name]) && !is_string($params[$name])) {
-                Http::error(400, "Not a valid $name.");
-                return;
-            }
-        }
-        if (!in_array('openid', explode(' ', $params['scope'] ?? ''), true)) {
-            Http::error(400, 'The scope must include openid.');
+        if (!is_string($params['nonce'] ?? '') || !in_array('openid', explode(' ', (string) ($params['scope'] ?? '')), true)) {
+            Http::error(400, 'An OpenID Connect request needs the scope openid.');
             return;
         }
 
-        $requestId = Jwt::randomId();
+        try {
+            $request = $this->server()->validateAuthorizationRequest($this->request());
+        } catch (OAuthServerException $error) {
+            $this->emit($error->generateHttpResponse($this->psr17->createResponse()));
+            return;
+        }
+
+        $requestId = Keys::randomId();
         $this->store->put("authorization:$requestId", [
-            'client_id' => $next['client_id'],
-            'redirect_uri' => $next['redirect_uri'],
-            'state' => $params['state'] ?? null,
+            'request' => base64_encode(serialize($request)),
             'nonce' => $params['nonce'] ?? null,
-            'code_challenge' => $params['code_challenge'],
         ], time() + self::REQUEST_LIFETIME);
 
         $action = Http::escape($this->basePath . '/authorize');
@@ -113,106 +147,67 @@ final class IdentityProvider
     // Signs the member in and sends them back to Next with an authorization code
     private function signIn(array $form): void
     {
-        $requestKey = 'authorization:' . ($form['request'] ?? '');
         $sub = (string) ($form['sub'] ?? '');
         $email = (string) ($form['email'] ?? '');
-
         if (!preg_match(self::SUB, $sub) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             Http::error(400, 'Not a valid member ID and email: go back and try again.');
             return;
         }
         // Used once: of two sign-ins with one request, only one gets it
-        $request = $this->store->take($requestKey);
-        if ($request === null) {
+        $pending = $this->store->take('authorization:' . ($form['request'] ?? ''));
+        if ($pending === null) {
             Http::error(400, 'This sign-in has expired: start again from Next.');
             return;
         }
 
-        $code = Jwt::randomId();
-        $this->store->put("code:$code", $request + ['sub' => $sub, 'email' => $email], time() + self::CODE_LIFETIME);
+        $request = unserialize(base64_decode($pending['request']), ['allowed_classes' => [
+            AuthorizationRequest::class, Client::class, Scope::class,
+        ]]);
+        $this->members->remember($sub, $email);
+        $request->setUser(new Member($sub, $email));
+        $request->setAuthorizationApproved(true);
 
-        $query = array_filter(['code' => $code, 'state' => $request['state']], fn ($value) => $value !== null);
-        Http::redirect($request['redirect_uri'] . '?' . http_build_query($query));
+        $this->authCodes->nonceForNewCode = $pending['nonce'];
+        $this->emit($this->server()->completeAuthorizationRequest($request, $this->psr17->createResponse()));
     }
 
     // Exchanges a code for an ID token (spec §2.1, §2.2)
-    private function token(array $form): void
+    private function token(): void
     {
-        $next = $this->authenticateClient($form);
-        if ($next === null) {
-            Http::json(401, ['error' => 'invalid_client']);
-            return;
+        try {
+            $response = $this->server()->respondToAccessTokenRequest($this->request(), $this->psr17->createResponse());
+        } catch (OAuthServerException $error) {
+            $response = $error->generateHttpResponse($this->psr17->createResponse());
         }
-
-        // A code works once, for its client, redirect URI and PKCE challenge
-        $grant = ($form['grant_type'] ?? null) === 'authorization_code'
-            ? $this->store->take('code:' . ($form['code'] ?? ''))
-            : null;
-        $verifier = (string) ($form['code_verifier'] ?? '');
-
-        if ($grant === null
-            || !preg_match(self::PKCE_VALUE, $verifier)
-            || $grant['client_id'] !== $next['client_id']
-            || ($form['redirect_uri'] ?? null) !== $grant['redirect_uri']
-            || !hash_equals($grant['code_challenge'], Jwt::b64(hash('sha256', $verifier, true)))) {
-            Http::json(400, ['error' => 'invalid_grant']);
-            return;
-        }
-
-        Http::json(200, [
-            'access_token' => Jwt::randomId(),
-            'token_type' => 'Bearer',
-            'expires_in' => self::ID_TOKEN_LIFETIME,
-            'id_token' => $this->idToken($grant),
-        ]);
+        $this->emit($response);
     }
 
-    // The client's credentials, from an Authorization: Basic header (client_secret_basic) or
-    // else from the form (client_secret_post); the secret compared in constant time
-    private function authenticateClient(array $form): ?array
+    private function request(): \Psr\Http\Message\ServerRequestInterface
     {
-        $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
-        if ($authorization === null && isset($_SERVER['PHP_AUTH_USER'])) {
-            // Apache and some FastCGI setups hand PHP a Basic header only as these two
-            [$id, $secret] = array_map('urldecode', [$_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] ?? '']);
-        } elseif ($authorization !== null) {
-            $decoded = str_starts_with($authorization, 'Basic ')
-                ? base64_decode(substr($authorization, 6), true)
-                : false;
-            if ($decoded === false || !str_contains($decoded, ':')) {
-                return null;
+        return (new ServerRequestCreator($this->psr17, $this->psr17, $this->psr17, $this->psr17))->fromGlobals();
+    }
+
+    private function emit(ResponseInterface $response): void
+    {
+        http_response_code($response->getStatusCode());
+        foreach ($response->getHeaders() as $name => $values) {
+            foreach ($values as $value) {
+                header("$name: $value", false);
             }
-            // RFC 6749 §2.3.1: both parts are form-encoded
-            [$id, $secret] = array_map('urldecode', explode(':', $decoded, 2));
-        } else {
-            $id = $form['client_id'] ?? null;
-            $secret = $form['client_secret'] ?? null;
         }
-
-        $next = $this->config->nextByClientId($id);
-        return $next !== null && is_string($secret) && hash_equals($next['client_secret'], $secret) ? $next : null;
-    }
-
-    private function idToken(array $grant): string
-    {
-        $now = time();
-        $claims = [
-            'iss' => $this->issuer,
-            'aud' => $grant['client_id'],
-            'sub' => $grant['sub'],
-            'email' => $grant['email'],
-            'email_verified' => true,
-            'iat' => $now,
-            'exp' => $now + self::ID_TOKEN_LIFETIME,
-        ];
-        if ($grant['nonce'] !== null) {
-            $claims['nonce'] = $grant['nonce'];
-        }
-        return Jwt::sign($this->key(), $claims);
+        header('Cache-Control: no-store');
+        echo $response->getBody();
     }
 
     private function key(): array
     {
         return $this->store->signingKey('identity-provider');
+    }
+
+    // The key league encrypts its authorization codes with
+    private function encryptionKey(): string
+    {
+        $this->store->putNew('code_encryption_key', base64_encode(random_bytes(32)), PHP_INT_MAX);
+        return $this->store->fetch('code_encryption_key');
     }
 }

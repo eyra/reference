@@ -12,11 +12,11 @@ Implemented by the **identity provider**. Next signs a member in through it; the
 - The token response has the shape of [`schemas/token-response.schema.json`](schemas/token-response.schema.json). Next uses only its ID token.
 - The same flow serves web and the mobile app: Next runs it server-side.
 
-The endpoints are in [`openapi/identity-provider.json`](openapi/identity-provider.json).
+The endpoints are in [`openapi/identity-provider.json`](openapi/identity-provider.json). A maintained OAuth 2.0 server with an OpenID Connect layer does all of this; for example, in PHP: `league/oauth2-server` with `steverhoades/oauth2-openid-connect-server`, as in the reference identity provider. Whatever you use, configure it so that redirect URIs match exactly, PKCE is required with `S256`, and ID tokens are signed `RS256` with a `kid`.
 
 ## 2.2 ID token
 
-Signed with `ES256` or `RS256` with a key from the provider's `jwks_uri`, with the claims of [`schemas/id-token.schema.json`](schemas/id-token.schema.json):
+Signed `RS256`, with the `kid` of its key from the provider's `jwks_uri` in the header (Next's OpenID Connect client accepts `RS256` ID tokens), with the claims of [`schemas/id-token.schema.json`](schemas/id-token.schema.json):
 
 | Claim | Value |
 |---|---|

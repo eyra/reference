@@ -56,7 +56,7 @@ What this specification says that the contract left open, made explicit when it 
 - §1.3: a host may serve several Next environments, and keeps them apart.
 - §1.4: RSA keys of at least 2048 bits ([RFC 7518 §3.3](https://datatracker.ietf.org/doc/html/rfc7518#section-3.3)).
 - §1.5: the key-set caching rules hold in both directions; concurrent verifications share one fetch; keys rotate by publishing the new key first.
-- §2.1, §2.2: the OpenID Connect details: client authentication, single-use codes, errors, the token response, `nonce`, and ID tokens signed `ES256` or `RS256`.
+- §2.1, §2.2: the OpenID Connect details: client authentication, single-use codes, errors, the token response, `nonce`, and ID tokens signed `RS256` with a `kid` (as advised to Centerdata in August 2026).
 - §3.3: used launch IDs are kept also across restarts.
 - §4.3: the result is added to any query `return_url` already has.
 - §4.4: the webhook's URL, and that retries stop at the first `204`.

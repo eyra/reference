@@ -28,6 +28,10 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, openssl
           coverage: none
+          tools: composer:v2
+      - name: Install the PHP backend's locked libraries
+        run: composer install --no-interaction --no-progress
+        working-directory: backends/php
       - run: go vet ./...
         working-directory: conformance
       - name: Conformance tests against backends/php

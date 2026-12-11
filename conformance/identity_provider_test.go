@@ -19,7 +19,6 @@ type Discovery struct {
 	AuthorizationEndpoint string   `json:"authorization_endpoint"`
 	TokenEndpoint         string   `json:"token_endpoint"`
 	JWKSURI               string   `json:"jwks_uri"`
-	SigningAlgs           []string `json:"id_token_signing_alg_values_supported"`
 	AuthMethods           []string `json:"token_endpoint_auth_methods_supported"`
 }
 
@@ -163,7 +162,7 @@ func TestIdentityProvider(t *testing.T) {
 		assertShape(t, "jwks.schema.json", keySet)
 	})
 
-	t.Run("spec §2.1, §2.2 the sign-in gives Next an ID token with the member's sub and a verified email", func(t *testing.T) {
+	t.Run("spec §2.1, §2.2 the sign-in gives Next an RS256 ID token with a kid, the member's sub and a verified email", func(t *testing.T) {
 		verifier := newVerifier()
 		response := requestToken(t, discovery, tokenRequest{code: authorizationCode(t, discovery, verifier), verifier: verifier})
 		assertDocumented(t, "identity-provider", "POST", "/token", response.Status)
@@ -183,8 +182,11 @@ func TestIdentityProvider(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if alg, _ := header["alg"].(string); !slices.Contains(discovery.SigningAlgs, alg) {
-			t.Errorf("signed %s, not in id_token_signing_alg_values_supported", alg)
+		if header["alg"] != "RS256" {
+			t.Errorf("signed %v, want RS256", header["alg"])
+		}
+		if kid, _ := header["kid"].(string); kid == "" {
+			t.Error("no kid in the ID token's header")
 		}
 		assertShape(t, "id-token.schema.json", claims)
 		want := map[string]any{
@@ -244,8 +246,9 @@ func TestIdentityProvider(t *testing.T) {
 		malformed := requestToken(t, discovery, tokenRequest{
 			code: "x", verifier: verifier, headers: map[string]string{"Authorization": "Basic not*base64"},
 		})
-		if malformed.Status != http.StatusUnauthorized {
-			t.Errorf("malformed Basic header: answered %d, want 401", malformed.Status)
+		// Unreadable, so not an authentication attempt: 400 or 401, never a token
+		if malformed.Status != http.StatusUnauthorized && malformed.Status != http.StatusBadRequest {
+			t.Errorf("malformed Basic header: answered %d, want 400 or 401", malformed.Status)
 		}
 	})
 

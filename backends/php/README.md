@@ -7,13 +7,21 @@ One PHP application with the two roles of the [specification](../../spec/README.
 | Identity provider (spec §2) | `/php/idp` | [`identity-provider/`](identity-provider/) | [README](identity-provider/README.md) |
 | Survey host (spec §3, §4) | `/php/survey` | [`survey-host/`](survey-host/) | [README](survey-host/README.md) |
 
-They share only [`common/`](common/) (JWTs and keys, HTTP, the store), [`config.php`](config.php) and the entry point [`public/index.php`](public/index.php), which sends each request to a part by its path. Each part has its own signing key.
+They share only [`common/`](common/) (keys, HTTP, the store), [`config.php`](config.php) and the entry point [`public/index.php`](public/index.php), which sends each request to a part by its path. Each part has its own signing key.
 
-Plain PHP 8.4 or later, with the `openssl` and `pdo_sqlite` extensions that most PHP installations have. No Composer packages.
+PHP 8.4 or later, with the `openssl` and `pdo_sqlite` extensions that most PHP installations have. The cryptography is left to maintained libraries, installed with Composer at the versions in [`composer.lock`](composer.lock):
+
+| Library | Used by | For |
+|---|---|---|
+| [`league/oauth2-server`](https://oauth2.thephpleague.com/) | identity provider | OAuth 2.0: the Authorization Code grant, PKCE, client authentication, codes |
+| [`steverhoades/oauth2-openid-connect-server`](https://github.com/steverhoades/oauth2-openid-connect-server) | identity provider | OpenID Connect on top: the ID token |
+| [`firebase/php-jwt`](https://github.com/firebase/php-jwt) | survey host | verifying launch tokens, with an allowed-algorithm list, and signing results |
+| [`nyholm/psr7`](https://github.com/Nyholm/psr7), [`nyholm/psr7-server`](https://github.com/Nyholm/psr7-server) | identity provider | the PSR-7 requests and responses league/oauth2-server works with |
 
 ## Running it
 
 ```sh
+(cd backends/php && composer install)
 NEXT_ENVIRONMENTS='[{"issuer":"http://localhost:4000","client_id":"next","client_secret":"a-secret","redirect_uri":"http://localhost:4000/auth/centerdata/callback"}]' \
   backends/php/bin/serve
 ```

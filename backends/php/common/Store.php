@@ -84,7 +84,7 @@ final class Store
     {
         $key = $this->fetch("signing_key:$name");
         if ($key === null) {
-            $this->putNew("signing_key:$name", Jwt::generateKey(), PHP_INT_MAX);
+            $this->putNew("signing_key:$name", Keys::generate(), PHP_INT_MAX);
             $key = $this->fetch("signing_key:$name");
         }
         return $key;

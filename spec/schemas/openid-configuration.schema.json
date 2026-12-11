@@ -46,12 +46,11 @@
     "id_token_signing_alg_values_supported": {
       "type": "array",
       "items": {
-        "enum": [
-          "ES256",
-          "RS256"
-        ]
+        "type": "string"
       },
-      "minItems": 1
+      "contains": {
+        "const": "RS256"
+      }
     },
     "code_challenge_methods_supported": {
       "type": "array",

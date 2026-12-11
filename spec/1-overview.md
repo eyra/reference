@@ -61,7 +61,7 @@ Every token in this specification is a JWS in compact serialisation, signed with
 - `typ` says what the token is: `questionnaire-launch+jwt` (§3.2) or `questionnaire-result+jwt` (§4.1). The sign-in's ID token follows OpenID Connect instead (§2.2).
 - A verifier ignores any `jku`, `x5u`, `jwk` or `x5c` header: it takes keys only from the key set it was configured with.
 
-These are the rules of [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725), the JWT best current practices; a JWT library configured with an allowed-algorithm list does most of them. The header's shape is [`schemas/jwt-header.schema.json`](schemas/jwt-header.schema.json).
+These are the rules of [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725), the JWT best current practices; a maintained JWT library configured with an allowed-algorithm list does most of them. For example, in PHP: `firebase/php-jwt`, as in the reference survey host. The header's shape is [`schemas/jwt-header.schema.json`](schemas/jwt-header.schema.json).
 
 All times are in seconds since the Unix epoch. A verifier allows at most **30 seconds of clock skew** on `exp`.
 

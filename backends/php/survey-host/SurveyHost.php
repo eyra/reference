@@ -16,7 +16,7 @@ declare(strict_types=1);
 namespace Reference\SurveyHost;
 
 use Reference\Common\Http;
-use Reference\Common\Jwt;
+use Reference\Common\Keys;
 use Reference\Common\Store;
 use Reference\Config;
 
@@ -86,8 +86,8 @@ final class SurveyHost
     // cookie for that URL, and only with it can the questionnaire be seen and answered.
     private function open(array $launch, array $next): void
     {
-        $id = Jwt::randomId();
-        $secret = Jwt::randomId();
+        $id = Keys::randomId();
+        $secret = Keys::randomId();
         $expiresAt = time() + self::SESSION_LIFETIME;
         $this->store->put("session:$id", ['secret' => $secret, 'launch' => $launch, 'issuer' => $next['issuer']], $expiresAt);
 

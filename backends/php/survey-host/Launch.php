@@ -1,5 +1,6 @@
 <?php
-// Checks a launch token from Next by the rules of spec §3.3, in their order:
+// Checks a launch token from Next by the rules of spec §3.3, in their order, with
+// firebase/php-jwt for the signature and the times:
 //
 // 1. the header: ES256 or RS256, typ questionnaire-launch+jwt, keys never from the header;
 // 2. the signature, against Next's key set, fetched from the issuer this host was configured
@@ -12,14 +13,20 @@ declare(strict_types=1);
 
 namespace Reference\SurveyHost;
 
+use Firebase\JWT\ExpiredException;
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
 use Reference\Common\Http;
-use Reference\Common\Jwt;
 use Reference\Common\Store;
 use Reference\Config;
 
 final class Launch
 {
     private const TYP = 'questionnaire-launch+jwt';
+    // spec §1.4: never none or a shared-secret algorithm
+    private const ALGORITHMS = ['ES256', 'RS256'];
+    // For a key in Next's set without alg (spec §1.5)
+    private const ALGORITHM_OF_KEY_TYPE = ['EC' => 'ES256', 'RSA' => 'RS256'];
     private const SKEW = 30;
     // spec §1.5
     private const MAX_AGE = 5 * 60;
@@ -45,22 +52,38 @@ final class Launch
             return 'no launch token';
         }
 
-        $header = Jwt::header($token, self::TYP);
-        if ($header === null) {
+        // Read without trusting them: the header, to check it before anything else, and the
+        // claims, for which Next the token says it is from
+        $parts = explode('.', $token);
+        $header = count($parts) === 3 ? self::decodePart($parts[0]) : null;
+        if (!is_array($header)
+            || !in_array($header['alg'] ?? null, self::ALGORITHMS, true)
+            || ($header['typ'] ?? null) !== self::TYP
+            || !is_string($header['kid'] ?? null)) {
             return 'header';
         }
 
         // This host may serve several Next environments (spec §1.3). The unverified iss only
         // picks one of the issuers it was configured with; the key set's URL comes from that
         // configuration, never from the token.
-        $next = $this->config->nextByIssuer(Jwt::unverifiedClaims($token)['iss'] ?? null);
+        $next = $this->config->nextByIssuer(self::decodePart($parts[1])['iss'] ?? null);
         if ($next === null) {
             return 'issuer';
         }
 
         $jwk = $this->nextKey($next['issuer'], $header['kid']);
-        $claims = $jwk === null ? null : Jwt::verify($token, $jwk);
-        if ($claims === null) {
+        if ($jwk === null) {
+            return 'unknown key';
+        }
+        try {
+            // The key's algorithm must be the header's: php-jwt refuses any other, and so none,
+            // HS256 and an ES256 header on an RSA key. It also checks exp with the skew.
+            JWT::$leeway = self::SKEW;
+            $key = JWK::parseKey($jwk + ['alg' => self::ALGORITHM_OF_KEY_TYPE[$jwk['kty'] ?? ''] ?? null]);
+            $claims = json_decode(json_encode(JWT::decode($token, [$header['kid'] => $key])), true);
+        } catch (ExpiredException) {
+            return 'expired';
+        } catch (\Throwable) {
             return 'signature';
         }
 
@@ -72,8 +95,8 @@ final class Launch
                 return "missing $claim";
             }
         }
-        if (!is_int($claims['exp'] ?? null) || $claims['exp'] + self::SKEW <= time()) {
-            return 'expired';
+        if (!is_int($claims['exp'] ?? null)) {
+            return 'missing exp';
         }
 
         // Keeps the token ID until the token can no longer be valid
@@ -158,5 +181,15 @@ final class Launch
         while (microtime(true) < $until && ($this->store->fetch("next_keys_claim:$issuer")['fetching'] ?? false)) {
             usleep(25_000);
         }
+    }
+
+    private static function decodePart(string $part): ?array
+    {
+        try {
+            $value = JWT::jsonDecode(JWT::urlsafeB64Decode($part));
+        } catch (\Throwable) {
+            return null;
+        }
+        return is_object($value) ? json_decode(json_encode($value), true) : null;
     }
 }

@@ -27,6 +27,9 @@ if [ -n "${DOCKER_IMAGE:-}" ]; then
     "$DOCKER_IMAGE" > "$data/server.log" 2>&1 &
   stop='docker stop reference-conformance > /dev/null 2>&1'
 else
+  if [ -f "$root/backends/$backend/composer.json" ] && [ ! -d "$root/backends/$backend/vendor" ]; then
+    echo "Install backends/$backend's libraries first: (cd backends/$backend && composer install)"; exit 1
+  fi
   DATA_DIR="$data" "$root/backends/$backend/bin/serve" > "$data/server.log" 2>&1 &
   stop="kill $! 2>/dev/null; wait $! 2>/dev/null"
 fi

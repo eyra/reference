@@ -6,8 +6,9 @@ declare(strict_types=1);
 
 namespace Reference\SurveyHost;
 
+use Firebase\JWT\JWT;
 use Reference\Common\Http;
-use Reference\Common\Jwt;
+use Reference\Common\Keys;
 use Reference\Common\Store;
 
 final class Result
@@ -84,13 +85,14 @@ final class Result
             'questionnaire_id' => $launch['questionnaire_id'],
             'launch' => $launch['jti'],
             'status' => $status,
-            'jti' => Jwt::randomId(),
+            'jti' => Keys::randomId(),
             'iat' => $now,
             'exp' => $now + self::LIFETIME,
         ];
         if ($reason !== null) {
             $claims['reason'] = $reason;
         }
-        return Jwt::sign($this->store->signingKey('survey-host'), $claims, self::TYP);
+        $key = $this->store->signingKey('survey-host');
+        return JWT::encode($claims, $key['private_pem'], 'RS256', $key['public_jwk']['kid'], ['typ' => self::TYP]);
     }
 }

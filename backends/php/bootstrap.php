@@ -4,10 +4,16 @@
 
 declare(strict_types=1);
 
+// The libraries, installed by `composer install`
+require_once __DIR__ . '/vendor/autoload.php';
+
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/common/Http.php';
-require_once __DIR__ . '/common/Jwt.php';
+require_once __DIR__ . '/common/Keys.php';
 require_once __DIR__ . '/common/Store.php';
+require_once __DIR__ . '/identity-provider/Entities.php';
+require_once __DIR__ . '/identity-provider/Repositories.php';
+require_once __DIR__ . '/identity-provider/IdTokenResponse.php';
 require_once __DIR__ . '/identity-provider/IdentityProvider.php';
 require_once __DIR__ . '/survey-host/Launch.php';
 require_once __DIR__ . '/survey-host/Result.php';
