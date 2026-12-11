@@ -30,14 +30,17 @@ else
   DATA_DIR="$data" "$root/backends/$backend/bin/serve" > "$data/server.log" 2>&1 &
   stop="kill $! 2>/dev/null; wait $! 2>/dev/null"
 fi
+server=$!
 trap "$stop; rm -rf '$data'" EXIT INT TERM
 
+# Ready when it answers, and it is this run's backend: another server on the port fails here
 ready=
 for _ in $(seq 50); do
+  kill -0 "$server" 2>/dev/null || break
   curl -sf "$IDENTITY_PROVIDER_ISSUER/.well-known/openid-configuration" > /dev/null && ready=yes && break
   sleep 0.2
 done
-if [ -z "$ready" ]; then
+if [ -z "$ready" ] || ! kill -0 "$server" 2>/dev/null; then
   echo "the backend didn't start:"; cat "$data/server.log"; exit 1
 fi
 

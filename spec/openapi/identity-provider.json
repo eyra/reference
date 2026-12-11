@@ -209,7 +209,7 @@
             }
           },
           "400": {
-            "description": "invalid_grant and other OAuth errors",
+            "description": "invalid_grant and other OAuth errors; also invalid_client when the client didn't use an Authorization header (RFC 6749 \u00a75.2)",
             "content": {
               "application/json": {
                 "schema": {

@@ -30,7 +30,7 @@ SURVEY_HOST_URL=https://host.example \
   go test -count=1 -v ./...
 ```
 
-To hand them to someone without Go, build one binary: `go test -c -o conformance` (any `GOOS`/`GOARCH`). Run it next to a copy of `spec/`, or point `SPEC_DIR` at one.
+To hand them to someone without Go, build one binary: `go test -c -o conformance` (any `GOOS`/`GOARCH`), and run it with a copy of `spec/` in its working directory, or `SPEC_DIR` pointing at one. The binary drives the sign-in and questionnaire pages of this repository's backends (see [the driver](#the-driver)); for other pages, adapt the driver, which takes Go.
 
 | Variable | Default | |
 |---|---|---|
@@ -41,11 +41,12 @@ To hand them to someone without Go, build one binary: `go test -c -o conformance
 | `SURVEY_HOST_JWKS_URL` | `<SURVEY_HOST_URL>/.well-known/jwks.json` | Its result keys. |
 | `SURVEY_HOST_WEBHOOK` | `on` | `off` for a host without the (recommended) webhook of spec §4.4. |
 | `WEBHOOK_RETRY_WAIT` | `10` | Seconds to wait for a webhook retry to arrive. |
-| `NEXT_URL` | `http://127.0.0.1:4900` | Where the fake Next listens: its issuer. |
+| `NEXT_URL` | `http://127.0.0.1:4900` | The fake Next's issuer, as the backend reaches it. |
+| `NEXT_LISTEN` | `NEXT_URL`'s host and port | Where the fake Next listens, when that differs: for a backend elsewhere, put an HTTPS tunnel at `NEXT_URL` in front of, say, `:4900`. |
 | `CLIENT_ID`, `CLIENT_SECRET` | `next`, `conformance-secret` | Next's client at the identity provider. |
 | `CLOSED_QUESTIONNAIRE` | `closed` | A questionnaire ID the survey host treats as closed. |
 | `REFERENCE_BEHAVIOUR` | off | `on` also checks what this repository's backends do beyond the specification (tests named "reference: …"). `run.sh` turns it on. |
-| `SPEC_DIR` | `../spec` | The specification's folder. |
+| `SPEC_DIR` | `spec` if there is one here, else `../spec` | The specification's folder. |
 
 Configure the backend under test with the fake Next as its only Next: issuer `NEXT_URL`, client `CLIENT_ID` with `CLIENT_SECRET` and redirect URI `<NEXT_URL>/auth/callback`, and result webhook `<NEXT_URL>/api/alliance/results`. The fake Next keeps its keys in `.next-keys.json`, so a backend still running from an earlier run keeps working.
 
@@ -53,11 +54,12 @@ A run takes a little over a minute: the key-rotation test (spec §1.5) waits for
 
 ## The driver
 
-The specification doesn't say what a sign-in page or a questionnaire looks like. The tests that have to sign in or answer a questionnaire go through two functions in [`driver_test.go`](driver_test.go), which know the pages of this repository's backends. To test your own backend, change them for your pages.
+The specification doesn't say what a sign-in page or a questionnaire looks like. The tests that have to sign in or answer a questionnaire go through two functions in [`driver_test.go`](driver_test.go), which know the pages of this repository's backends: `driveSignIn` takes an authorization request to a redirect back to Next, and `driveAnswer` answers a questionnaire so that it ends in a given status. To test your own backend, change them for your pages.
 
 ## What they don't test
 
 - How long Next's key set may be used (spec §1.5: 5 minutes, then at most 15 while fetching fails). That needs a clock the tests can move, and a black-box test of a running server doesn't have one.
 - That used launch IDs survive a restart (spec §3.3).
-- A host that serves several Next environments (spec §1.3).
+- A host that serves several Next environments (spec §1.3), or one that gives its result keys to Eyra instead of publishing them (spec §1.3).
+- How a host gets from its launch URL to its questionnaire: the tests expect one redirect.
 - Next's own side of the specification: §4.1's checks of a result and §4.5. Those are Next's tests, in Next's repository.

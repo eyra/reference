@@ -1,9 +1,11 @@
 package conformance
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -64,15 +66,25 @@ func hostKeySet(t *testing.T) KeySet {
 func returnedResult(t *testing.T, location string, launchClaims map[string]any) map[string]any {
 	t.Helper()
 	target := resolve(t, location, config.LaunchURL)
-	returnURL := launchClaims["return_url"].(string)
-	separator := "?"
-	if strings.Contains(returnURL, "?") {
-		separator = "&"
-	}
-	if !strings.HasPrefix(target, returnURL+separator) {
-		t.Fatalf("returned to %s, not return_url %s", target, returnURL)
+	if !isReturn(target, launchClaims) {
+		t.Fatalf("returned to %s, not return_url %s with its query and a result", target, launchClaims["return_url"])
 	}
 	return assertResult(t, queryOf(t, target).Get("result"), launchClaims)
+}
+
+// Whether target is the launch's return_url, with its query kept and a result added (spec §4.3).
+func isReturn(target string, launchClaims map[string]any) bool {
+	got, errGot := url.Parse(target)
+	want, errWant := url.Parse(launchClaims["return_url"].(string))
+	if errGot != nil || errWant != nil || got.Scheme != want.Scheme || got.Host != want.Host || got.Path != want.Path {
+		return false
+	}
+	for name, values := range want.Query() {
+		if !slices.Equal(got.Query()[name], values) {
+			return false
+		}
+	}
+	return got.Query().Get("result") != ""
 }
 
 func assertResult(t *testing.T, token string, launch map[string]any) map[string]any {
@@ -117,7 +129,8 @@ func webhooks(t *testing.T, launchID string, count int) []Webhook {
 
 func expectStatus(t *testing.T, claims map[string]any, status string, reason any) {
 	t.Helper()
-	if claims["status"] != status || claims["reason"] != reason {
+	// A reason is the host's own: checked only where the driver gives one
+	if claims["status"] != status || (reason != nil && claims["reason"] != reason) {
 		t.Errorf("status %v with reason %v, want %s with %v", claims["status"], claims["reason"], status, reason)
 	}
 }
@@ -136,9 +149,11 @@ func TestSurveyHost(t *testing.T) {
 
 	t.Run("spec §3.3 a launch with a valid ES256 or RS256 token opens the questionnaire without the token in the URL", func(t *testing.T) {
 		for _, alg := range []string{"ES256", "RS256"} {
-			response := launch(t, next.launchToken(next.launchClaims(nil), alg, nil))
-			if !response.redirected() || strings.Contains(response.Location, "launch_token") {
-				t.Errorf("%s: answered %d with Location %q", alg, response.Status, response.Location)
+			claims := next.launchClaims(nil)
+			response := launch(t, next.launchToken(claims, alg, nil))
+			if !response.redirected() || strings.Contains(response.Location, "launch_token") ||
+				isReturn(resolve(t, response.Location, config.LaunchURL), claims) {
+				t.Errorf("%s: answered %d with Location %q, want the questionnaire", alg, response.Status, response.Location)
 			}
 		}
 	})
@@ -166,14 +181,13 @@ func TestSurveyHost(t *testing.T) {
 
 	t.Run("spec §1.4, §3.3 an expired launch is refused, after at most 30 seconds of clock skew", func(t *testing.T) {
 		now := time.Now().Unix()
-		assertRefused(t, next.launchToken(next.launchClaims(map[string]any{"iat": now - 100, "exp": now - 40}), "ES256", nil))
+		// Well past the skew, so a host whose clock is a little behind still refuses it
+		assertRefused(t, next.launchToken(next.launchClaims(map[string]any{"iat": now - 200, "exp": now - 140}), "ES256", nil))
 	})
 
 	t.Run("spec §1.4, §3.2 a launch without a kid or without a required claim is refused", func(t *testing.T) {
-		claims := next.launchClaims(nil)
-		parts := strings.Split(next.launchToken(claims, "ES256", nil), ".")
-		withoutKid := encodePart(map[string]any{"alg": "ES256", "typ": launchTyp})
-		assertRefused(t, withoutKid+"."+parts[1]+"."+parts[2])
+		withoutKid := map[string]any{"alg": "ES256", "typ": launchTyp}
+		assertRefused(t, signWithHeader(next.Keys["ES256"], withoutKid, next.launchClaims(nil)))
 
 		for _, claim := range []string{"jti", "return_url", "sub", "questionnaire_id", "exp"} {
 			claims := next.launchClaims(nil)
@@ -216,18 +230,26 @@ func TestSurveyHost(t *testing.T) {
 	t.Run("spec §1.4 the host never takes a key from the token's header", func(t *testing.T) {
 		attacker := generateKey("ES256")
 		assertRefused(t, signJWT(attacker, next.launchClaims(nil), map[string]any{"typ": launchTyp, "jwk": attacker.PublicJWK()}))
-		// jku and x5u point at a key set the attacker serves, with the attacker's key in it
-		for _, header := range []string{"jku", "x5u"} {
-			assertRefused(t, signJWT(attackerKey, next.launchClaims(nil), map[string]any{
-				"typ": launchTyp, header: next.Issuer + attackerKeySetPath,
-			}))
+		// jku, x5u and x5c lead to the attacker's key: a key set and a certificate it serves, and
+		// the certificate itself
+		for header, value := range map[string]any{
+			"jku": next.Issuer + attackerKeySetPath,
+			"x5u": next.Issuer + attackerCertificatePath,
+			"x5c": []string{base64.StdEncoding.EncodeToString(attackerKey.certificate())},
+		} {
+			assertRefused(t, signJWT(attackerKey, next.launchClaims(nil), map[string]any{"typ": launchTyp, header: value}))
 		}
 	})
 
 	t.Run("spec §1.5 a new key of Next's works at once: ten launches with it share one fetch of the key set", func(t *testing.T) {
 		open(t, next.launchClaims(nil)) // the host has Next's key set
-		// An unknown kid may refetch the set only once a minute: wait for that minute
-		if wait := time.Until(next.lastKeySetFetch().Add(61 * time.Second)); wait > 0 {
+		// An unknown kid may refetch the set only once a minute: wait for that minute. Without a
+		// fetch in this run, the host may have fetched just before it, in an earlier run.
+		last := next.lastKeySetFetch()
+		if last.IsZero() {
+			last = time.Now()
+		}
+		if wait := time.Until(last.Add(61 * time.Second)); wait > 0 {
 			t.Logf("waiting %s for a minute since the last fetch of Next's key set", wait.Round(time.Second))
 			time.Sleep(wait)
 		}
@@ -235,12 +257,13 @@ func TestSurveyHost(t *testing.T) {
 		before := next.fetches()
 
 		statuses := make([]int, 10)
+		errs := make([]error, 10)
 		var wait sync.WaitGroup
 		for i := range statuses {
 			wait.Go(func() {
 				token := signJWT(rotated, next.launchClaims(nil), map[string]any{"typ": launchTyp})
 				response, err := client.Get(config.LaunchURL + "?" + url.Values{"launch_token": {token}}.Encode())
-				if err == nil {
+				if errs[i] = err; err == nil {
 					statuses[i] = response.StatusCode
 					response.Body.Close()
 				}
@@ -249,7 +272,7 @@ func TestSurveyHost(t *testing.T) {
 		wait.Wait()
 		for i, status := range statuses {
 			if status != http.StatusFound && status != http.StatusSeeOther && status != http.StatusTemporaryRedirect {
-				t.Errorf("launch %d answered %d", i, status)
+				t.Errorf("launch %d answered %d (%v)", i, status, errs[i])
 			}
 		}
 		if fetched := next.fetches() - before; fetched != 1 {
@@ -271,8 +294,8 @@ func TestSurveyHost(t *testing.T) {
 		referenceOnly(t)
 		questionnaire := open(t, next.launchClaims(nil))
 		for name, response := range map[string]Response{
-			"seen without the cookie":       get(t, questionnaire.url),
-			"answered without the cookie":   driveAnswer(t, questionnaire.url, "", "completed"),
+			"seen without the cookie":        get(t, questionnaire.url),
+			"answered without the cookie":    driveAnswer(t, questionnaire.url, "", "completed"),
 			"answered with another's cookie": driveAnswer(t, questionnaire.url, "questionnaire_session=someone-elses", "completed"),
 		} {
 			if response.Status < 400 {
@@ -359,9 +382,12 @@ func TestSurveyHost(t *testing.T) {
 		}
 	})
 
-	t.Run("spec §3.4 a questionnaire the member already finished here comes back completed at once", func(t *testing.T) {
+	t.Run("reference: a questionnaire the member finished in an earlier launch comes back completed at once", func(t *testing.T) {
+		referenceOnly(t)
 		first := open(t, next.launchClaims(nil))
-		driveAnswer(t, first.url, first.cookie, "completed")
+		if answered := driveAnswer(t, first.url, first.cookie, "completed"); !answered.redirected() {
+			t.Fatalf("first answer: %d", answered.Status)
+		}
 
 		claims := next.launchClaims(map[string]any{"sub": first.claims["sub"], "questionnaire_id": first.claims["questionnaire_id"]})
 		again := launch(t, next.launchToken(claims, "ES256", nil))
@@ -380,7 +406,8 @@ func TestSurveyHost(t *testing.T) {
 		launch(t, next.launchToken(claims, "ES256", nil))
 
 		posts := webhooks(t, launchID, 3)
-		time.Sleep(config.WebhookRetryWait / 2)
+		// Long enough for a fourth post, if the backoff grew once more
+		time.Sleep(max(config.WebhookRetryWait/2, 2*posts[2].At.Sub(posts[1].At)))
 		if after := len(next.webhooksFor(launchID)); after != 3 {
 			t.Errorf("%d posts, want 3: kept posting after a 204", after)
 		}

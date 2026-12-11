@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -19,8 +20,9 @@ type Config struct {
 	SurveyAudience  string
 	SurveyIssuer    string
 	SurveyKeySetURL string
-	// The fake Next the backends are configured with
+	// The fake Next the backends are configured with: its issuer, and where it listens
 	NextURL      string
+	NextListen   string
 	ClientID     string
 	ClientSecret string
 	RedirectURI  string
@@ -68,6 +70,7 @@ func loadConfig() error {
 		SurveyIssuer:           optional("SURVEY_HOST_ISSUER", survey),
 		SurveyKeySetURL:        optional("SURVEY_HOST_JWKS_URL", survey+"/.well-known/jwks.json"),
 		NextURL:                next,
+		NextListen:             os.Getenv("NEXT_LISTEN"),
 		ClientID:               optional("CLIENT_ID", "next"),
 		ClientSecret:           optional("CLIENT_SECRET", "conformance-secret"),
 		RedirectURI:            next + "/auth/callback",
@@ -75,11 +78,24 @@ func loadConfig() error {
 		Webhook:                optional("SURVEY_HOST_WEBHOOK", "on") != "off",
 		WebhookRetryWait:       time.Duration(retryWait) * time.Second,
 		ReferenceBehaviour:     os.Getenv("REFERENCE_BEHAVIOUR") == "on",
-		SpecDir:                optional("SPEC_DIR", "../spec"),
+		SpecDir:                optional("SPEC_DIR", specDir()),
 	}
 
+	if config.NextListen == "" {
+		if issuer, err := url.Parse(next); err == nil {
+			config.NextListen = issuer.Host
+		}
+	}
 	if len(missing) > 0 {
 		return fmt.Errorf("set %s: see conformance/README.md", strings.Join(missing, " and "))
 	}
 	return nil
+}
+
+// spec/ beside the working directory (a binary run next to a copy), else the repository's.
+func specDir() string {
+	if info, err := os.Stat("spec"); err == nil && info.IsDir() {
+		return "spec"
+	}
+	return "../spec"
 }

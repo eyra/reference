@@ -2,10 +2,10 @@ package conformance
 
 import (
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -27,6 +27,7 @@ const (
 const keysFile = ".next-keys.json"
 
 type Webhook struct {
+	At          time.Time
 	ContentType string
 	Token       string
 	Header      map[string]any
@@ -54,11 +55,8 @@ func startNext() (*FakeNext, error) {
 	}
 	next := &FakeNext{Issuer: config.NextURL, Keys: keys, answers: map[string][]int{}}
 
-	issuer, err := url.Parse(config.NextURL)
-	if err != nil {
-		return nil, err
-	}
-	listener, err := net.Listen("tcp", issuer.Host)
+	attackerKey = generateKey("ES256")
+	listener, err := net.Listen("tcp", config.NextListen)
 	if err != nil {
 		return nil, err
 	}
@@ -127,10 +125,14 @@ func (next *FakeNext) lastKeySetFetch() time.Time {
 	return next.lastFetch
 }
 
-// A key set an attacker serves: what a host that follows a token's jku would fetch.
-var attackerKey = generateKey("ES256")
+// An attacker's key, and where the fake Next serves it as a key set (for jku) and as a
+// certificate (for x5u): what a host that takes keys from a token's header would fetch.
+var attackerKey *Key
 
-const attackerKeySetPath = "/attacker/jwks.json"
+const (
+	attackerKeySetPath      = "/attacker/jwks.json"
+	attackerCertificatePath = "/attacker/certificate.pem"
+)
 
 // How often a backend fetched Next's key set so far.
 func (next *FakeNext) fetches() int {
@@ -201,6 +203,10 @@ func (next *FakeNext) ServeHTTP(response http.ResponseWriter, request *http.Requ
 		response.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(response).Encode(KeySet{Keys: []map[string]any{attackerKey.PublicJWK()}})
 
+	case request.Method == http.MethodGet && request.URL.Path == attackerCertificatePath:
+		response.Header().Set("Content-Type", "application/x-pem-file")
+		pem.Encode(response, &pem.Block{Type: "CERTIFICATE", Bytes: attackerKey.certificate()})
+
 	case request.Method == http.MethodPost && request.URL.Path == "/api/alliance/results":
 		body, _ := io.ReadAll(request.Body)
 		token := strings.TrimSpace(string(body))
@@ -213,6 +219,7 @@ func (next *FakeNext) ServeHTTP(response http.ResponseWriter, request *http.Requ
 			answered, next.answers[launchID] = pending[0], pending[1:]
 		}
 		next.webhooks = append(next.webhooks, Webhook{
+			At:          time.Now(),
 			ContentType: request.Header.Get("Content-Type"),
 			Token:       token,
 			Header:      header,

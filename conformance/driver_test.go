@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"testing"
@@ -17,10 +18,15 @@ var (
 	requestID  = regexp.MustCompile(`name="request" value="([^"]+)"`)
 )
 
-// Signs in as sub with email on the identity provider's page at pageURL, the answer to an
-// authorization request. Returns the provider's answer to the sign-in.
-func driveSignIn(t *testing.T, pageURL string, page Response, sub, email string) Response {
+// Follows an authorization request to the identity provider and signs in there as sub with
+// email. Returns the provider's last answer: the redirect back to Next.
+func driveSignIn(t *testing.T, authorizeURL, sub, email string) Response {
 	t.Helper()
+	pageURL := authorizeURL
+	page := get(t, pageURL)
+	if page.Status != http.StatusOK {
+		t.Fatalf("authorization request answered %d", page.Status)
+	}
 	action := formAction.FindStringSubmatch(page.Body)
 	request := requestID.FindStringSubmatch(page.Body)
 	if action == nil || request == nil {

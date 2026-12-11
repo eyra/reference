@@ -2,9 +2,9 @@ package conformance
 
 import (
 	"crypto"
-	"crypto/hmac"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -13,8 +13,10 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	"math/big"
 	"strings"
+	"time"
 )
 
 // JWTs for the tests, with Go's standard library only.
@@ -37,10 +39,13 @@ type Key struct {
 func generateKey(alg string) *Key {
 	var signer crypto.Signer
 	var err error
-	if alg == "ES256" {
+	switch alg {
+	case "ES256":
 		signer, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	} else {
+	case "RS256":
 		signer, err = rsa.GenerateKey(rand.Reader, 2048)
+	default:
+		panic("no key for " + alg)
 	}
 	if err != nil {
 		panic(err)
@@ -90,6 +95,16 @@ func (key *Key) PublicPEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
 }
 
+// A self-signed certificate for key, as DER: what x5c carries and x5u points at.
+func (key *Key) certificate() []byte {
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.private.Public(), key.private)
+	if err != nil {
+		panic(err)
+	}
+	return der
+}
+
 // An HS256 token with secret: the forgery spec §1.4 rules out.
 func signHS256(secret []byte, header, claims map[string]any) string {
 	header["alg"] = "HS256"
@@ -102,10 +117,13 @@ func signHS256(secret []byte, header, claims map[string]any) string {
 // Signs claims with key; header adds to or overrides the header's alg and kid.
 func signJWT(key *Key, claims map[string]any, header map[string]any) string {
 	fullHeader := map[string]any{"alg": key.Alg, "kid": key.Kid}
-	for name, value := range header {
-		fullHeader[name] = value
-	}
-	input := encodePart(fullHeader) + "." + encodePart(claims)
+	maps.Copy(fullHeader, header)
+	return signWithHeader(key, fullHeader, claims)
+}
+
+// Signs claims with key under exactly this header.
+func signWithHeader(key *Key, header, claims map[string]any) string {
+	input := encodePart(header) + "." + encodePart(claims)
 	digest := sha256.Sum256([]byte(input))
 
 	var signature []byte
@@ -173,16 +191,20 @@ func verifyJWT(token string, keySet KeySet) bool {
 
 	switch header["alg"] {
 	case "RS256":
-		n, errN := b64.DecodeString(jwk["n"].(string))
-		e, errE := b64.DecodeString(jwk["e"].(string))
+		nText, _ := jwk["n"].(string)
+		eText, _ := jwk["e"].(string)
+		n, errN := b64.DecodeString(nText)
+		e, errE := b64.DecodeString(eText)
 		if errN != nil || errE != nil || jwk["kty"] != "RSA" {
 			return false
 		}
 		public := &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(new(big.Int).SetBytes(e).Int64())}
 		return rsa.VerifyPKCS1v15(public, crypto.SHA256, digest[:], signature) == nil
 	case "ES256":
-		x, errX := b64.DecodeString(jwk["x"].(string))
-		y, errY := b64.DecodeString(jwk["y"].(string))
+		xText, _ := jwk["x"].(string)
+		yText, _ := jwk["y"].(string)
+		x, errX := b64.DecodeString(xText)
+		y, errY := b64.DecodeString(yText)
 		if errX != nil || errY != nil || jwk["kty"] != "EC" || len(signature) != 64 {
 			return false
 		}

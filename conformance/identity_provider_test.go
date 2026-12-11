@@ -85,12 +85,7 @@ func authorizeURL(discovery Discovery, verifier string, overrides map[string]str
 func authorizationCode(t *testing.T, discovery Discovery, verifier string) string {
 	t.Helper()
 	target := authorizeURL(discovery, verifier, nil)
-	page := get(t, target)
-	if page.Status != http.StatusOK {
-		t.Fatalf("authorization request answered %d", page.Status)
-	}
-
-	signedIn := driveSignIn(t, target, page, "member-1", "jan@example.org")
+	signedIn := driveSignIn(t, target, "member-1", "jan@example.org")
 	if !signedIn.redirected() {
 		t.Fatalf("sign-in answered %d:\n%s", signedIn.Status, signedIn.Body)
 	}
@@ -234,11 +229,14 @@ func TestIdentityProvider(t *testing.T) {
 		}
 	})
 
-	t.Run("spec §2.1 the token endpoint refuses a wrong client secret and a malformed Basic header with 401", func(t *testing.T) {
+	t.Run("spec §2.1 the token endpoint refuses a wrong client secret and a malformed Basic header", func(t *testing.T) {
 		verifier := newVerifier()
 		wrong := requestToken(t, discovery, tokenRequest{code: authorizationCode(t, discovery, verifier), verifier: verifier, secret: "wrong"})
-		if wrong.Status != http.StatusUnauthorized {
-			t.Errorf("wrong secret: answered %d, want 401", wrong.Status)
+		// RFC 6749 §5.2: 401, or 400 with invalid_client when no Authorization header was sent
+		postedWith400 := wrong.Status == http.StatusBadRequest && discovery.authMethod() == "client_secret_post" &&
+			strings.Contains(wrong.Body, `"invalid_client"`)
+		if wrong.Status != http.StatusUnauthorized && !postedWith400 {
+			t.Errorf("wrong secret: answered %d, want 401 (or 400 invalid_client)", wrong.Status)
 		}
 		if !slices.Contains(discovery.AuthMethods, "client_secret_basic") {
 			return
