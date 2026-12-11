@@ -72,7 +72,7 @@ Both sides publish their public keys as a [JWK Set](https://datatracker.ietf.org
 A verifier caches a key set it fetched, by these rules, which hold in both directions:
 
 1. It uses a cached set for at most **5 minutes**, then fetches it again.
-2. A `kid` it doesn't know makes it fetch the set again, but **at most once a minute**, so tokens with made-up key IDs can't make it hammer the publisher. Concurrent verifications that need a fetch share one.
+2. A `kid` it doesn't know makes it fetch the set again, but **at most once a minute** per key set, so tokens with made-up key IDs can't make it hammer the publisher. Concurrent verifications that need a fetch share one.
 3. When a fetch fails, it keeps using the set it fetched last, but for at most **15 minutes** after that fetch: a key the publisher removed stops being accepted within 15 minutes, also while the publisher can't be reached.
 4. It fetches the set only from the URL it was configured with, never from a URL built from a token's `iss` or headers.
 
