@@ -1,12 +1,12 @@
 // spec §3 and §4: the survey host's launch and result, against a fake Next.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { config } from "../lib/config.mjs";
-import { answer, SCREENOUT_REASON } from "../lib/driver.mjs";
-import { eventually, get, query, resolve } from "../lib/http.mjs";
-import { b64, decodeJwt, generateKey, signJwt, verifyJwt } from "../lib/jwt.mjs";
-import { LAUNCH_TYP, next, RESULT_TYP } from "../lib/next.mjs";
-import { assertDocumented, assertShape } from "../lib/spec.mjs";
+import { config } from "../lib/config.js";
+import { answer, SCREENOUT_REASON } from "../lib/driver.js";
+import { eventually, get, query, resolve } from "../lib/http.js";
+import { b64, decodeJwt, generateKey, signJwt, verifyJwt } from "../lib/jwt.js";
+import { LAUNCH_TYP, next, RESULT_TYP } from "../lib/next.js";
+import { assertDocumented, assertShape } from "../lib/spec.js";
 
 let hostKeys;
 

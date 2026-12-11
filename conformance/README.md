@@ -6,8 +6,8 @@ CI runs them against every backend in [`../backends/`](../backends/), on every p
 
 | File | Spec |
 |---|---|
-| [`tests/identity-provider.test.mjs`](tests/identity-provider.test.mjs) | §2 Sign-in |
-| [`tests/survey-host.test.mjs`](tests/survey-host.test.mjs) | §1.5 key sets, §3 Launch, §4 Result |
+| [`tests/identity-provider.test.js`](tests/identity-provider.test.js) | §2 Sign-in |
+| [`tests/survey-host.test.js`](tests/survey-host.test.js) | §1.5 key sets, §3 Launch, §4 Result |
 
 ## Running them
 
@@ -42,7 +42,7 @@ The backend under test is configured with the fake Next as its only Next: issuer
 
 ## The driver
 
-The specification doesn't say what a sign-in page or a questionnaire looks like. The tests that have to sign in or answer a questionnaire do it through [`lib/driver.mjs`](lib/driver.mjs), which knows the pages of this repository's backends. To test your own, give it a driver with the same functions for your pages.
+The specification doesn't say what a sign-in page or a questionnaire looks like. The tests that have to sign in or answer a questionnaire do it through [`lib/driver.js`](lib/driver.js), which knows the pages of this repository's backends. To test your own, give it a driver with the same functions for your pages.
 
 ## What they don't test
 

@@ -2,7 +2,7 @@
 // identity provider, or how a participant answers a questionnaire. The tests that need those
 // steps go through this driver, which knows the pages of the backends in this repository.
 // To test another backend, write a driver with the same two functions for its pages.
-import { post, resolve } from "./http.mjs";
+import { post, resolve } from "./http.js";
 
 const attribute = (html, pattern) => html.match(pattern)?.[1]?.replaceAll("&amp;", "&");
 

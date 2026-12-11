@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { before, describe, test } from "node:test";
-import { config } from "../lib/config.mjs";
-import { signIn } from "../lib/driver.mjs";
-import { get, post, query, resolve } from "../lib/http.mjs";
-import { decodeJwt, randomId, verifyJwt } from "../lib/jwt.mjs";
-import { assertDocumented, assertShape } from "../lib/spec.mjs";
+import { config } from "../lib/config.js";
+import { signIn } from "../lib/driver.js";
+import { get, post, query, resolve } from "../lib/http.js";
+import { decodeJwt, randomId, verifyJwt } from "../lib/jwt.js";
+import { assertDocumented, assertShape } from "../lib/spec.js";
 
 let discovery;
 let keySet;

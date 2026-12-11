@@ -3,8 +3,8 @@
 // NEXT_URL; the backend under test is configured with this issuer.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { decodeJwt, generateKey, keyFromPrivateJwk, randomId, signJwt } from "./jwt.mjs";
-import { config } from "./config.mjs";
+import { decodeJwt, generateKey, keyFromPrivateJwk, randomId, signJwt } from "./jwt.js";
+import { config } from "./config.js";
 
 // Next's keys stay the same from run to run: a backend that is still running from an earlier
 // run keeps Next's key set for up to 5 minutes and refetches it for an unknown kid only once
