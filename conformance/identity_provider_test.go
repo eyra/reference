@@ -4,10 +4,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -263,6 +265,17 @@ func TestIdentityProvider(t *testing.T) {
 		}
 	})
 
+	t.Run("spec §2.1 an authorization code works once, also when exchanged concurrently", func(t *testing.T) {
+		// A race shows up only some of the time: ten codes, each exchanged eight times at once
+		for range 10 {
+			verifier := newVerifier()
+			statuses := exchangeConcurrently(t, discovery, authorizationCode(t, discovery, verifier), verifier, 8)
+			if granted := slices.Index(statuses, http.StatusOK); granted == -1 || slices.Contains(statuses[granted+1:], http.StatusOK) {
+				t.Fatalf("%d concurrent exchanges of one code answered %v, want exactly one 200", len(statuses), statuses)
+			}
+		}
+	})
+
 	t.Run("spec §2.1 an authorization code works only for its redirect URI", func(t *testing.T) {
 		verifier := newVerifier()
 		response := requestToken(t, discovery, tokenRequest{
@@ -299,4 +312,42 @@ func audienceIncludes(aud any, clientID string) bool {
 		return slices.Contains(aud, any(clientID))
 	}
 	return false
+}
+
+// Exchanges code n times at once; returns the statuses, 0 for a request that failed.
+func exchangeConcurrently(t *testing.T, discovery Discovery, code, verifier string, n int) []int {
+	t.Helper()
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier}, "redirect_uri": {config.RedirectURI}}
+	headers := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	if discovery.authMethod() == "client_secret_basic" {
+		maps.Copy(headers, basicAuthorization(config.ClientID, config.ClientSecret))
+	} else {
+		form.Set("client_id", config.ClientID)
+		form.Set("client_secret", config.ClientSecret)
+	}
+
+	// Prepared first and sent together, so the exchanges overlap as much as they can; raw
+	// requests, as t.Fatal may not be called from these goroutines
+	statuses := make([]int, n)
+	start := make(chan struct{})
+	var wait sync.WaitGroup
+	for i := range statuses {
+		request, err := http.NewRequest(http.MethodPost, discovery.TokenEndpoint, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		wait.Go(func() {
+			<-start
+			if response, err := client.Do(request); err == nil {
+				statuses[i] = response.StatusCode
+				response.Body.Close()
+			}
+		})
+	}
+	close(start)
+	wait.Wait()
+	return statuses
 }

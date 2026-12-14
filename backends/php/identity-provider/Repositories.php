@@ -95,13 +95,18 @@ final class AuthCodes implements AuthCodeRepositoryInterface
 
     public function revokeAuthCode(string $codeId): void
     {
-        $code = $this->store->take("auth_code:$codeId");
-        $this->nonceOfUsedCode = $code['nonce'] ?? null;
+        // Taken in isAuthCodeRevoked already
     }
 
+    // league asks this once per exchange, before it issues anything: taking the code here
+    // makes the check and the use one atomic step, so of concurrent exchanges only one succeeds.
+    // A code whose exchange fails later, with a wrong verifier say, is used up too, which
+    // RFC 6749 allows.
     public function isAuthCodeRevoked(string $codeId): bool
     {
-        return $this->store->fetch("auth_code:$codeId") === null;
+        $code = $this->store->take("auth_code:$codeId");
+        $this->nonceOfUsedCode = $code['nonce'] ?? null;
+        return $code === null;
     }
 }
 
