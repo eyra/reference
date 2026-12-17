@@ -51,15 +51,49 @@ func assertRefused(t *testing.T, token string) {
 	}
 }
 
+// The host's key set, fetched as Next fetches it (spec §1.3): from the
+// registered URL, following at most 3 redirects, each to the same host name
+// (in any letter case) over https or the registered URL's own scheme.
 func hostKeySet(t *testing.T) KeySet {
 	t.Helper()
-	response := get(t, config.SurveyKeySetURL)
+	const maxRedirects = 3
+	registered, err := url.Parse(config.SurveyKeySetURL)
+	if err != nil {
+		t.Fatalf("SURVEY_HOST_JWKS_URL: %v", err)
+	}
+	target := config.SurveyKeySetURL
+	response := get(t, target)
+	for redirects := 0; isKeySetRedirect(response.Status); redirects++ {
+		next, err := url.Parse(resolve(t, response.Location, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case redirects == maxRedirects:
+			t.Fatalf("spec §1.3: the host's key set redirects more than %d times from %s", maxRedirects, config.SurveyKeySetURL)
+		case next.Scheme != "https" && next.Scheme != registered.Scheme:
+			t.Fatalf("spec §1.3: the host's key set redirects to %s, not over https", next)
+		case !strings.EqualFold(next.Hostname(), registered.Hostname()):
+			t.Fatalf("spec §1.3: the host's key set redirects to %s, another host than %s; register the URL it is finally served from", next, config.SurveyKeySetURL)
+		}
+		target = next.String()
+		response = get(t, target)
+	}
 	if response.Status != http.StatusOK {
-		t.Fatalf("the host's key set answered %d", response.Status)
+		t.Fatalf("the host's key set at %s answered %d", target, response.Status)
 	}
 	var keySet KeySet
 	mustUnmarshal(t, response.Body, &keySet)
 	return keySet
+}
+
+func isKeySetRedirect(status int) bool {
+	switch status {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
+	}
+	return false
 }
 
 // The result token in a return to Next, checked by spec §4.1 and §4.3.
