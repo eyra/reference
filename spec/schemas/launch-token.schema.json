@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/launch-token.schema.json",
+  "title": "Claims of Next's launch token (spec \u00a73.2)",
+  "type": "object",
+  "required": [
+    "iss",
+    "aud",
+    "sub",
+    "questionnaire_id",
+    "return_url",
+    "jti",
+    "iat",
+    "exp"
+  ],
+  "properties": {
+    "iss": {
+      "type": "string",
+      "format": "uri"
+    },
+    "aud": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sub": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "minLength": 1,
+      "description": "The member ID (spec \u00a72.3)."
+    },
+    "questionnaire_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "return_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "jti": {
+      "type": "string",
+      "minLength": 1
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/token-response.schema.json",
+  "title": "The sign-in's token response (spec \u00a72.1)",
+  "type": "object",
+  "required": [
+    "id_token",
+    "token_type",
+    "access_token"
+  ],
+  "properties": {
+    "id_token": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+    },
+    "token_type": {
+      "type": "string",
+      "pattern": "^[Bb]earer$"
+    },
+    "access_token": {
+      "type": "string"
+    },
+    "expires_in": {
+      "type": "integer"
+    }
+  }
+}

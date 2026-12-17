@@ -1,0 +1,53 @@
+name: Conformance
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    name: Conformance (php ${{ matrix.php }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest PHP backends/php/README.md promises, and the newest
+        php: ["8.4", "8.6"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: conformance/go.mod
+          cache-dependency-path: conformance/go.sum
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, openssl
+          coverage: none
+          tools: composer:v2
+      - name: Install the PHP backend's locked libraries
+        run: composer install --no-interaction --no-progress
+        working-directory: backends/php
+      - run: go vet ./...
+        working-directory: conformance
+      - name: Conformance tests against backends/php
+        run: conformance/run.sh php
+
+  image:
+    name: Conformance (php image, as deployed)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: conformance/go.mod
+          cache-dependency-path: conformance/go.sum
+      - run: docker build -f backends/php/Dockerfile -t reference-php .
+      - name: Conformance tests against the image
+        run: conformance/run.sh php
+        env:
+          DOCKER_IMAGE: reference-php

@@ -1,0 +1,34 @@
+# One Fly app for the reference backends, for Next's dev and staging only, with fake data.
+# Never registered in Next's production. Deploying: backends/php/README.md.
+app = "eyra-reference"
+primary_region = "ams"
+
+[build]
+  dockerfile = "backends/php/Dockerfile"
+
+[env]
+  PUBLIC_URL = "https://eyra-reference.fly.dev"
+  CLOSED_QUESTIONNAIRES = "closed"
+  # NEXT_ENVIRONMENTS holds client secrets: set it with `fly secrets set`
+
+[[mounts]]
+  # Used launch IDs, sessions, keys and webhook retries survive a restart (spec §3.3)
+  source = "reference_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always one machine: the webhook worker retries in the background
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/php/idp/.well-known/openid-configuration"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

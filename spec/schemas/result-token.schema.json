@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/result-token.schema.json",
+  "title": "Claims of a result token (spec \u00a74.1)",
+  "type": "object",
+  "required": [
+    "iss",
+    "aud",
+    "sub",
+    "questionnaire_id",
+    "launch",
+    "status",
+    "jti",
+    "iat",
+    "exp"
+  ],
+  "properties": {
+    "iss": {
+      "type": "string",
+      "minLength": 1
+    },
+    "aud": {
+      "type": "string",
+      "format": "uri"
+    },
+    "sub": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "minLength": 1,
+      "description": "The member ID (spec \u00a72.3)."
+    },
+    "questionnaire_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "launch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "incomplete",
+        "unavailable"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The host's own code, e.g. screenout, quota_full, closed, not_selected."
+    },
+    "jti": {
+      "type": "string",
+      "minLength": 1
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

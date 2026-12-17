@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/jwt-header.schema.json",
+  "title": "Header of a launch or result token (spec \u00a71.4)",
+  "type": "object",
+  "required": [
+    "alg",
+    "kid",
+    "typ"
+  ],
+  "properties": {
+    "alg": {
+      "enum": [
+        "ES256",
+        "RS256"
+      ]
+    },
+    "kid": {
+      "type": "string",
+      "minLength": 1
+    },
+    "typ": {
+      "enum": [
+        "questionnaire-launch+jwt",
+        "questionnaire-result+jwt"
+      ]
+    }
+  },
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "jku"
+        ]
+      },
+      {
+        "required": [
+          "x5u"
+        ]
+      },
+      {
+        "required": [
+          "jwk"
+        ]
+      },
+      {
+        "required": [
+          "x5c"
+        ]
+      }
+    ]
+  },
+  "$comment": "A verifier ignores jku, x5u, jwk and x5c; a signer doesn't send them."
+}

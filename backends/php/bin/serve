@@ -1,0 +1,28 @@
+#!/bin/sh
+# Starts the webhook worker and PHP's built-in web server, on PORT (default 8080). When either
+# stops, it stops the other and exits, so the platform restarts both. Configuration comes from
+# the environment: see ../README.md.
+set -u
+cd "$(dirname "$0")/.."
+
+# Errors go to the log, never to a browser
+php="php -d display_errors=0 -d log_errors=1"
+
+$php survey-host/webhook-worker.php &
+worker=$!
+
+# Several workers, so concurrent requests (and a launch waiting for Next's key set) don't
+# block each other
+PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-8}" $php -S "0.0.0.0:${PORT:-8080}" public/index.php &
+server=$!
+
+# The built-in server doesn't stop its workers itself
+stop() { pkill -P "$server" 2>/dev/null; kill "$server" "$worker" 2>/dev/null; }
+trap 'stop; exit 0' INT TERM
+
+while kill -0 "$server" 2>/dev/null && kill -0 "$worker" 2>/dev/null; do
+  sleep 1
+done
+echo "serve: the web server or the webhook worker stopped" >&2
+stop
+exit 1

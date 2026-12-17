@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eyra/reference/spec/schemas/openid-configuration.schema.json",
+  "title": "The sign-in's discovery document (spec \u00a72.1)",
+  "type": "object",
+  "required": [
+    "issuer",
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+    "response_types_supported",
+    "subject_types_supported",
+    "id_token_signing_alg_values_supported",
+    "code_challenge_methods_supported",
+    "token_endpoint_auth_methods_supported"
+  ],
+  "properties": {
+    "issuer": {
+      "type": "string",
+      "format": "uri"
+    },
+    "authorization_endpoint": {
+      "type": "string",
+      "format": "uri"
+    },
+    "token_endpoint": {
+      "type": "string",
+      "format": "uri"
+    },
+    "jwks_uri": {
+      "type": "string",
+      "format": "uri"
+    },
+    "response_types_supported": {
+      "type": "array",
+      "contains": {
+        "const": "code"
+      }
+    },
+    "subject_types_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "id_token_signing_alg_values_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "contains": {
+        "const": "RS256"
+      }
+    },
+    "code_challenge_methods_supported": {
+      "type": "array",
+      "contains": {
+        "const": "S256"
+      }
+    },
+    "token_endpoint_auth_methods_supported": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "anyOf": [
+        {
+          "contains": {
+            "const": "client_secret_post"
+          }
+        },
+        {
+          "contains": {
+            "const": "client_secret_basic"
+          }
+        }
+      ]
+    },
+    "scopes_supported": {
+      "type": "array",
+      "contains": {
+        "const": "openid"
+      }
+    }
+  }
+}
