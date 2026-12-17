@@ -37,7 +37,7 @@ All of it is plain HTTPS, OpenID Connect and signed JSON Web Tokens (JWT, [RFC 7
 - its name;
 - its **audience** — the value Next puts in `aud` of a launch token, chosen by the host (for example its base URL);
 - its **launch URL** — where Next sends a participant with a launch token, one for all its questionnaires;
-- its **result keys** — the public keys that verify its results: either the URL of a key set the host publishes (§1.5), or, for a host that can't publish one, the public keys themselves as JWKs. Result keys change only through this registration, by Eyra: a key that arrives by mail or any other channel is never accepted without it;
+- its **result keys** — the public keys that verify its results: either the URL of a key set the host publishes (§1.5), or, for a host that can't publish one, the public keys themselves as JWKs. Next follows at most 3 redirects from that URL, each over https to the same host as the registered URL (host names compared in any letter case); a redirect to another host, such as `www.` or a CDN, isn't followed and the host's results are refused, so register the URL the set is finally served from. Result keys change only through this registration, by Eyra: a key that arrives by mail or any other channel is never accepted without it;
 - its **issuer** — the value the host puts in `iss` of a result.
 
 Next keeps audiences and issuers unique across survey hosts, so a token names exactly one host.
