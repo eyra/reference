@@ -25,7 +25,7 @@ Next checks, in this order:
 3. `aud` is Next's issuer and `exp` has not passed (30 seconds of clock skew).
 4. `launch` is a launch Next issued **to this host**, for this `sub` and this `questionnaire_id`. A result from another host for the same launch is refused.
 5. A result Next already has for this `launch` and `status` is acknowledged as it is, without the next check.
-6. `jti` has not been used before (Next keeps used IDs until `exp` plus the 30 seconds of clock skew).
+6. `jti` has not been used before by this host (Next keeps used IDs until `exp` plus the 30 seconds of clock skew).
 
 ## 4.2 Status
 

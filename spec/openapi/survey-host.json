@@ -102,6 +102,9 @@
                 }
               }
             }
+          },
+          "3XX": {
+            "description": "A redirect Next follows only by the rules of \u00a71.3: at most 3, over https, to the same host"
           }
         }
       }

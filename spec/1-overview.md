@@ -37,7 +37,7 @@ All of it is plain HTTPS, OpenID Connect and signed JSON Web Tokens (JWT, [RFC 7
 - its name;
 - its **audience** — the value Next puts in `aud` of a launch token, chosen by the host (for example its base URL);
 - its **launch URL** — where Next sends a participant with a launch token, one for all its questionnaires;
-- its **result keys** — the public keys that verify its results: either the URL of a key set the host publishes (§1.5), or, for a host that can't publish one, the public keys themselves as JWKs. Result keys change only through this registration, by Eyra: a key that arrives by mail or any other channel is never accepted without it;
+- its **result keys** — the public keys that verify its results: either the URL of a key set the host publishes (§1.5), or, for a host that can't publish one, the public keys themselves as JWKs. Next follows at most 3 redirects from that URL, each over https to the same host as the registered URL (host names compared in any letter case). A redirect that breaks these rules, such as one to another host (`www.`, a CDN), isn't followed, so the set can't be fetched and, once the set Next fetched last is older than 15 minutes (§1.5), the host's results are refused: register the URL the set is finally served from. Result keys change only through this registration, by Eyra: a key that arrives by mail or any other channel is never accepted without it;
 - its **issuer** — the value the host puts in `iss` of a result.
 
 Next keeps audiences and issuers unique across survey hosts, so a token names exactly one host.
@@ -74,7 +74,7 @@ A verifier caches a key set it fetched, by these rules, which hold in both direc
 1. It uses a cached set for at most **5 minutes**, then fetches it again.
 2. A `kid` it doesn't know makes it fetch the set again, but **at most once a minute** per key set, so tokens with made-up key IDs can't make it hammer the publisher. Concurrent verifications that need a fetch share one.
 3. When a fetch fails, it keeps using the set it fetched last, but for at most **15 minutes** after that fetch: a key the publisher removed stops being accepted within 15 minutes, also while the publisher can't be reached.
-4. It fetches the set only from the URL it was configured with, never from a URL built from a token's `iss` or headers.
+4. It fetches the set only from the URL it was configured with, never from a URL built from a token's `iss` or headers. The one exception is Next fetching a host's result keys, which also follows the redirects of §1.3.
 
 Keys are rotated by publishing the new key next to the old one, signing with the new one, and removing the old one once no token signed with it can still be valid.
 

@@ -38,7 +38,7 @@ To hand them to someone without Go, build one binary: `go test -c -o conformance
 | `SURVEY_HOST_URL` | — | The survey host's base URL. |
 | `SURVEY_HOST_LAUNCH_URL` | `<SURVEY_HOST_URL>/launch` | Its launch URL. |
 | `SURVEY_HOST_AUDIENCE`, `SURVEY_HOST_ISSUER` | `<SURVEY_HOST_URL>` | Its audience and issuer. |
-| `SURVEY_HOST_JWKS_URL` | `<SURVEY_HOST_URL>/.well-known/jwks.json` | Its result keys. |
+| `SURVEY_HOST_JWKS_URL` | `<SURVEY_HOST_URL>/.well-known/jwks.json` | Its result keys, as registered in Next. The tests follow redirects from it as Next does (spec §1.3). |
 | `SURVEY_HOST_WEBHOOK` | `on` | `off` for a host without the (recommended) webhook of spec §4.4. |
 | `WEBHOOK_RETRY_WAIT` | `10` | Seconds to wait for a webhook retry to arrive. |
 | `NEXT_URL` | `http://127.0.0.1:4900` | The fake Next's issuer, as the backend reaches it. |
