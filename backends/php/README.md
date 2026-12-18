@@ -53,10 +53,13 @@ For Next's dev and staging only, with fake data; never registered in production.
 ```sh
 fly apps create eyra-reference --org eyra
 fly volumes create reference_data --region fra --size 1 --app eyra-reference
-fly secrets set --app eyra-reference NEXT_ENVIRONMENTS='[{"issuer":"https://<next-dev>","client_id":"…","client_secret":"…","redirect_uri":"https://<next-dev>/auth/<provider>/callback"}, …]'
+fly secrets set --app eyra-reference NEXT_ENVIRONMENTS='[{"issuer":"https://<next-host>","client_id":"…","client_secret":"…","redirect_uri":"https://<next-host>/auth/centerdata/callback"}, …]'
+# One machine: the store is one SQLite file on one volume, and the webhook worker runs beside it
 fly deploy --ha=false
 ```
 
-Each Next environment it serves also needs, in Next: its sign-in pointed at the identity provider (`CENTERDATA_SITE` = `<PUBLIC_URL>/php/idp`, with that environment's `CENTERDATA_CLIENT_ID` and `CENTERDATA_CLIENT_SECRET`, and the `centerdata_sign_in` feature), a `SIGNING_KEY` so that Next publishes a key set and signs launches, and the survey host registered as an Alliance (see [`survey-host/README.md`](survey-host/README.md#registering-in-next)).
+The app's `NEXT_ENVIRONMENTS` secret lists the Next environments it serves. Each of them needs, in Next:
 
-Running today: `https://eyra-reference.fly.dev`, serving Next staging (`https://eyra-next-staging.fly.dev`) only.
+1. **Its Centerdata sign-in pointed at this identity provider:** `CENTERDATA_SITE` = `<PUBLIC_URL>/php/idp`, with the client from `NEXT_ENVIRONMENTS` in `CENTERDATA_CLIENT_ID` and `CENTERDATA_CLIENT_SECRET`, and `centerdata_sign_in` added to `ENABLED_APP_FEATURES`, keeping the flags already there. This replaces that environment's Centerdata test sign-in (`messpanel.test.centerdata.nl`): Next has one Centerdata sign-in per environment.
+2. **A `SIGNING_KEY`**, so that Next signs launches and publishes its key set: a base64-encoded PEM EC P-256 private key, for example `openssl ecparam -name prime256v1 -genkey -noout | base64`.
+3. **The survey host registered as an Alliance** of an organisation, with `centerdata` as its identity provider, a name, and the values in [`survey-host/README.md`](survey-host/README.md#registering-in-next).

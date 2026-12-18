@@ -1,7 +1,7 @@
 # One Fly app for the reference backends, for Next's dev and staging only, with fake data.
 # Never registered in Next's production. Deploying: backends/php/README.md.
 app = "eyra-reference"
-# Fly no longer offers new volumes or machines in ams; the app runs in fra (18 Dec 2026)
+# ams wasn't offered when this app was created (18 Dec 2026), so it runs in fra
 primary_region = "fra"
 
 [build]
