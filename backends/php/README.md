@@ -51,8 +51,12 @@ See [`../../conformance/README.md`](../../conformance/README.md).
 For Next's dev and staging only, with fake data; never registered in production. The app is in [`../../fly.toml`](../../fly.toml), built from [`Dockerfile`](Dockerfile).
 
 ```sh
-fly apps create eyra-reference
-fly volumes create reference_data --region ams --size 1 --app eyra-reference
+fly apps create eyra-reference --org eyra
+fly volumes create reference_data --region fra --size 1 --app eyra-reference
 fly secrets set --app eyra-reference NEXT_ENVIRONMENTS='[{"issuer":"https://<next-dev>","client_id":"…","client_secret":"…","redirect_uri":"https://<next-dev>/auth/<provider>/callback"}, …]'
-fly deploy
+fly deploy --ha=false
 ```
+
+Each Next environment it serves also needs, in Next: its sign-in pointed at the identity provider (`CENTERDATA_SITE` = `<PUBLIC_URL>/php/idp`, with that environment's `CENTERDATA_CLIENT_ID` and `CENTERDATA_CLIENT_SECRET`, and the `centerdata_sign_in` feature), a `SIGNING_KEY` so that Next publishes a key set and signs launches, and the survey host registered as an Alliance (see [`survey-host/README.md`](survey-host/README.md#registering-in-next)).
+
+Running today: `https://eyra-reference.fly.dev`, serving Next staging (`https://eyra-next-staging.fly.dev`) only.
